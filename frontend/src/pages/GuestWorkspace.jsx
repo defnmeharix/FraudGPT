@@ -157,7 +157,7 @@ export default function GuestWorkspace() {
         <strong>Guest mode:</strong> Your chats are temporary and will be deleted once you close this tab or leave guest mode.
       </div>
 
-      <section className="conversation-area">
+      <section className={`conversation ${messages.length === 0 ? 'conversation-empty' : ''}`}>
         {messages.length === 0 ? (
           <div className="welcome">
             <div className="welcome-copy">
@@ -167,7 +167,7 @@ export default function GuestWorkspace() {
             </div>
           </div>
         ) : (
-          <div className="messages">
+          <div className="message-list">
             {messages.map((message, index) => (
               <MessageBubble
                 key={message.id}

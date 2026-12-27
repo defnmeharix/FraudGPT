@@ -1,6 +1,8 @@
-# FraudGPT — Frontend
+# FraudGPT by Meharish
 
-React + Vite frontend for the FraudGPT workspace.
+**Live App (works on mobile & desktop, no install needed):** https://meharishs-macbook-pro.taild70b84.ts.net/#/login
+
+React + Vite frontend + Spring Boot + PostgreSQL + local Ollama backend for the FraudGPT workspace.
 
 ## Requirements
 - Node.js 18+
