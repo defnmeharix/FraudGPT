@@ -152,8 +152,13 @@ public class SecurityConfig {
             )
 
             .headers(headers -> headers
-                .contentSecurityPolicy(csp -> csp
-                    .policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                .addHeaderWriter((request, response) -> {
+                    String path = request.getRequestURI();
+                    String csp = path != null && path.startsWith("/api/")
+                            ? "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+                            : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+                    response.setHeader("Content-Security-Policy", csp);
+                })
                 .referrerPolicy(referrer -> referrer
                     .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
             )
@@ -166,6 +171,14 @@ public class SecurityConfig {
                 ).permitAll()
 
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/",
+                    "/index.html",
+                    "/assets/**",
+                    "/favicon.ico"
+                ).permitAll()
 
                 .requestMatchers(
                     HttpMethod.POST,
