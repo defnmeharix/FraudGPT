@@ -21,7 +21,7 @@ export default function Sidebar({ chats = [], projects = [], activeProjectId = n
     <aside className={`sidebar ${collapsed ? 'sidebar-collapsed' : ''}`}>
       <div className="side-top">
         {!collapsed && (
-          <button className="brand" onClick={() => navigate('/')}><span className="brand-mark">;)</span><span>FraudGPT</span></button>
+          <button className="brand" onClick={() => navigate('/')}><span className="brand-mark">;)</span><span className="brand-text"><span>FraudGPT</span><small className="brand-by">by Meharish</small></span></button>
         )}
         <button
           className="icon-btn subtle"
