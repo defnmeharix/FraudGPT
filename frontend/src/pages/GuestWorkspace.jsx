@@ -113,6 +113,20 @@ export default function GuestWorkspace() {
     navigate('/login', { replace: true })
   }
 
+  const handleVoiceCommand = (rawText) => {
+    const command = String(rawText || '').trim().toLowerCase()
+    if (['stop listening', 'கேட்பதை நிறுத்து', 'கேட்காமல் இரு'].includes(command)) return true
+    if (['stop', 'cancel', 'நிறுத்து'].includes(command)) {
+      if (busy) stopResponse()
+      return true
+    }
+    if (['clear chat', 'new chat', 'புதிய அரட்டை', 'புதிய உரையாடல்'].includes(command)) {
+      clearChat()
+      return true
+    }
+    return false
+  }
+
   return (
     <div className="guest-shell">
       <header className="topbar guest-topbar">
@@ -186,6 +200,7 @@ export default function GuestWorkspace() {
       <ChatInput
         onSend={send}
         onStop={stopResponse}
+        onVoiceCommand={handleVoiceCommand}
         busy={busy}
         model={selectedModel || 'Default model'}
         language={language}
