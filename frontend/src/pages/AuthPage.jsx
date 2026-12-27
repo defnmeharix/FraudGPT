@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext'
 export default function AuthPage({ mode='login' }) {
   const isRegister=mode==='register', {login,register}=useAuth(), navigate=useNavigate(), location=useLocation()
   const [name,setName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
-  const submit=async e=>{e.preventDefault();setError('');setBusy(true);try{if(isRegister)await register(name,email,password);else await login(email,password);navigate(location.state?.from || '/',{replace:true})}catch(err){setError(err.response?.data?.message || 'Could not connect. Contact Meharish and ask him for backend connection.')}finally{setBusy(false)}}
+  const submit=async e=>{e.preventDefault();setError('');setBusy(true);try{if(isRegister)await register(name,email,password);else await login(email,password);navigate(location.state?.from || '/',{replace:true})}catch(err){const status=err.response?.status;setError(err.response?.data?.message || (status ? `Request failed (HTTP ${status}). Please refresh and try again.` : 'Could not connect. Contact Meharish and ask him for backend connection.'))}finally{setBusy(false)}}
   return <main className="auth-shell"><div className="auth-glow"/><div className="auth-card">
     <div className="auth-brand"><span className="brand-mark">;)</span><span className="brand-text"><span>FraudGPT</span><small className="brand-by">by Meharish</small></span></div>
     <div className="auth-icon"><Sparkles size={22}/></div><h1>{isRegister?'Create your space':'Welcome back'}</h1><p className="auth-sub">{isRegister?'A calmer place to think, create and build.':'Pick up where your ideas left off.'}</p>
