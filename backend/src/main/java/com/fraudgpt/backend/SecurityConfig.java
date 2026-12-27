@@ -4,6 +4,7 @@ import com.fraudgpt.backend.user.JwtAuthenticationFilter;
 
 import jakarta.servlet.DispatcherType;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,12 +16,19 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestHandler;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.XorCsrfTokenRequestAttributeHandler;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -51,23 +59,33 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CsrfTokenRepository csrfTokenRepository(
+            @Value("${fraudgpt.auth.cookie-secure:false}") boolean cookieSecure) {
+        CookieCsrfTokenRepository repository =
+                CookieCsrfTokenRepository.withHttpOnlyFalse();
+        repository.setCookiePath("/");
+        repository.setCookieCustomizer(cookie -> cookie
+                .secure(cookieSecure)
+                .sameSite("Strict"));
+        return repository;
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource(
+            @Value("${fraudgpt.cors.allowed-origins:http://localhost:5173}")
+            String allowedOrigins) {
 
         CorsConfiguration configuration = new CorsConfiguration();
-
-        configuration.setAllowedOrigins(
-                List.of("http://localhost:5173")
-        );
+        configuration.setAllowedOrigins(parseAllowedOrigins(allowedOrigins));
 
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
         );
 
-        configuration.setAllowedHeaders(
-                List.of("Authorization", "Content-Type")
-        );
+        configuration.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "X-XSRF-TOKEN"));
 
-        configuration.setAllowCredentials(false);
+        configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
@@ -77,14 +95,51 @@ public class SecurityConfig {
         return source;
     }
 
+    static List<String> parseAllowedOrigins(String configuredOrigins) {
+        if (configuredOrigins == null || configuredOrigins.isBlank()) {
+            throw new IllegalArgumentException("At least one explicit CORS origin is required");
+        }
+        List<String> origins = Arrays.stream(configuredOrigins.split(",", -1))
+                .map(String::trim)
+                .toList();
+        for (String origin : origins) {
+            if (origin.isEmpty()) {
+                throw new IllegalArgumentException("CORS origins must not contain empty entries");
+            }
+            URI uri;
+            try {
+                uri = URI.create(origin);
+            } catch (IllegalArgumentException exception) {
+                throw new IllegalArgumentException("Invalid CORS origin", exception);
+            }
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null
+                    || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    || uri.getRawUserInfo() != null
+                    || (uri.getRawPath() != null && !uri.getRawPath().isEmpty())
+                    || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null
+                    || uri.getPort() == 0
+                    || uri.getPort() > 65535) {
+                throw new IllegalArgumentException(
+                        "CORS entries must be explicit HTTP(S) origins without paths or credentials");
+            }
+        }
+        return List.copyOf(origins);
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
+            HttpSecurity http,
+            CsrfTokenRepository csrfTokenRepository) throws Exception {
 
         http
             .cors(Customizer.withDefaults())
 
-            .csrf(csrf -> csrf.disable())
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(csrfTokenRepository)
+                .csrfTokenRequestHandler(csrfTokenRequestHandler())
+            )
 
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
@@ -94,6 +149,13 @@ public class SecurityConfig {
                 .authenticationEntryPoint(
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
                 )
+            )
+
+            .headers(headers -> headers
+                .contentSecurityPolicy(csp -> csp
+                    .policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
+                .referrerPolicy(referrer -> referrer
+                    .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
             )
 
             .authorizeHttpRequests(auth -> auth
@@ -110,6 +172,7 @@ public class SecurityConfig {
                     "/api/auth/register",
                     "/api/auth/login"
                 ).permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
 
                 .anyRequest().authenticated()
             )
@@ -123,5 +186,9 @@ public class SecurityConfig {
             );
 
         return http.build();
+    }
+
+    private CsrfTokenRequestHandler csrfTokenRequestHandler() {
+        return new XorCsrfTokenRequestAttributeHandler();
     }
 }

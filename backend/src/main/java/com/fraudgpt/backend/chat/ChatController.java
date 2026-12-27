@@ -16,9 +16,12 @@ import java.util.List;
 public class ChatController {
 
     private final ConversationService conversationService;
+    private final com.fraudgpt.backend.project.ProjectService projectService;
 
-    public ChatController(ConversationService conversationService) {
+    public ChatController(ConversationService conversationService,
+                          com.fraudgpt.backend.project.ProjectService projectService) {
         this.conversationService = conversationService;
+        this.projectService = projectService;
     }
 
     // Create a new conversation
@@ -60,7 +63,8 @@ public class ChatController {
                 conversationService.sendMessage(
                         conversationId,
                         authentication.getName(),
-                        request.content()
+                        request.content(),
+                        request.attachmentIds()
                 );
 
         return ResponseEntity
@@ -81,8 +85,43 @@ public class ChatController {
         return conversationService.streamMessage(
                 conversationId,
                 authentication.getName(),
-                request.content()
+                request.content(),
+                request.attachmentIds()
         );
+    }
+
+    @PutMapping("/{conversationId}/model")
+    public ResponseEntity<ConversationResponse> updateModel(
+            @PathVariable Long conversationId,
+            @RequestBody ModelSelectionRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(conversationService.updateModel(
+                conversationId, request.modelName(), authentication.getName()));
+    }
+
+    @PutMapping("/{conversationId}/project")
+    public ResponseEntity<Void> assignProject(
+            @PathVariable Long conversationId,
+            @RequestBody ProjectAssignmentRequest request, Authentication authentication) {
+        if (request.projectId() == null) {
+            throw new IllegalArgumentException("projectId is required");
+        }
+        projectService.assignConversation(conversationId, request.projectId(), authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{conversationId}/project")
+    public ResponseEntity<Void> unassignProject(
+            @PathVariable Long conversationId, Authentication authentication) {
+        projectService.unassignConversation(conversationId, authentication.getName());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{conversationId}")
+    public ResponseEntity<Void> deleteChat(
+            @PathVariable Long conversationId, Authentication authentication) {
+        conversationService.deleteConversation(conversationId, authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
     // Retrieve conversation messages

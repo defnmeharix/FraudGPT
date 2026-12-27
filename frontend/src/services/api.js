@@ -1,21 +1,100 @@
 import axios from 'axios'
 
+let csrfToken = null
+let onUnauthorized = null
+
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler
+}
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api',
   headers: { 'Content-Type': 'application/json' },
+  withCredentials: true,
 })
 
-// The backend uses stateless JWT authentication.
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('fraudgpt_token')
-  if (token) config.headers.Authorization = `Bearer ${token}`
+  if (csrfToken && !['get', 'head', 'options'].includes(config.method?.toLowerCase())) {
+    config.headers['X-XSRF-TOKEN'] = csrfToken
+  }
   return config
 })
 
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error.config
+    const url = config?.url || ''
+    const status = error.response?.status
+    if (status === 401 && !url.startsWith('/auth/')) {
+      onUnauthorized?.()
+    }
+    if (
+      status === 403 &&
+      config &&
+      !config._csrfRetried &&
+      url !== '/auth/csrf' &&
+      !['get', 'head', 'options'].includes(config.method?.toLowerCase())
+    ) {
+      config._csrfRetried = true
+      await authApi.csrf()
+      config.headers['X-XSRF-TOKEN'] = csrfToken
+      return api(config)
+    }
+    return Promise.reject(error)
+  }
+)
+
 export const authApi = {
+  csrf: async () => {
+    const { data } = await api.get('/auth/csrf')
+    csrfToken = data.token
+    return data
+  },
   me: () => api.get('/users/me'),
   login: (payload) => api.post('/auth/login', payload),
   register: (payload) => api.post('/auth/register', payload),
+  logout: () => api.post('/auth/logout', {}),
+  updatePreferences: (payload) => api.put('/users/me/preferences', payload),
+}
+
+export const projectApi = {
+  list: () => api.get('/projects'),
+  create: (payload) => api.post('/projects', payload),
+  rename: (id, payload) => api.put(`/projects/${id}`, payload),
+  remove: (id) => api.delete(`/projects/${id}`),
+  chats: (id) => api.get(`/projects/${id}/chats`),
+  createChat: (id) => api.post(`/projects/${id}/chats`),
+}
+
+export const modelApi = {
+  list: () => api.get('/models'),
+  runtime: () => api.get('/models/runtime'),
+}
+
+export const documentApi = {
+  upload: (conversationId, file) => {
+    const form = new FormData()
+    form.append('file', file)
+    if (conversationId) form.append('conversationId', String(conversationId))
+    return api.post('/documents', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  list: () => api.get('/documents'),
+  listForConversation: (conversationId) => api.get(`/documents/conversation/${conversationId}`),
+  download: (id) => api.get(`/documents/${id}/download`, { responseType: 'blob' }),
+  remove: (id) => api.delete(`/documents/${id}`),
+}
+
+export const agentApi = {
+  createTask: (payload) => api.post('/agent/tasks', payload),
+  listTasks: () => api.get('/agent/tasks'),
+  getTask: (id) => api.get(`/agent/tasks/${id}`),
+  cancelTask: (id) => api.post(`/agent/tasks/${id}/cancel`),
+  executeStep: (taskId, stepIndex) => api.post(`/agent/tasks/${taskId}/steps/${stepIndex}/execute`),
+  listTools: () => api.get('/agent/tools'),
+  setToolEnabled: (toolName, enabled) => api.put(`/agent/tools/${encodeURIComponent(toolName)}/permission`, { enabled }),
 }
 
 export const chatApi = {
@@ -25,13 +104,17 @@ export const chatApi = {
   get: (id) => api.get(`/chats/${id}/messages`),
   // POST /api/chats returns one ConversationResponse.
   create: () => api.post('/chats'),
+  remove: (id) => api.delete(`/chats/${id}`),
   // POST /api/chats/{id}/messages returns MessageResponse[].
   send: (id, payload) => api.post(`/chats/${id}/messages`, payload),
+  assignProject: (id, projectId) => api.put(`/chats/${id}/project`, { projectId }),
+  unassignProject: (id) => api.delete(`/chats/${id}/project`),
+  setModel: (id, modelName) => api.put(`/chats/${id}/model`, { modelName }),
 
   // POST streaming endpoint: fetch is used because EventSource cannot send
-  // both a POST body and the Authorization header required by this backend.
+  // both a POST body and the CSRF header required by this backend.
   stream: async (id, payload, { onToken, onDone, signal } = {}) => {
-    const token = localStorage.getItem('fraudgpt_token')
+    await authApi.csrf()
     const response = await fetch(
       `${api.defaults.baseURL}/chats/${id}/messages/stream`,
       {
@@ -39,8 +122,9 @@ export const chatApi = {
         headers: {
           'Content-Type': 'application/json',
           Accept: 'text/event-stream',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          'X-XSRF-TOKEN': csrfToken,
         },
+        credentials: 'include',
         body: JSON.stringify(payload),
         signal,
       }

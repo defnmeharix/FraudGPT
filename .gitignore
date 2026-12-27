@@ -9,6 +9,17 @@
 !.env.example
 *.pem
 *.key
+*.p12
+*.jks
+*.keystore
+
+# Archives and local database dumps
+*.zip
+*.tar.gz
+*.tgz
+*.sql
+*.sqlite
+*.db
 
 # Node / React / Vite
 node_modules/

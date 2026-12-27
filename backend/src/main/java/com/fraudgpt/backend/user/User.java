@@ -23,6 +23,27 @@ public class User {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "default_model", length = 150)
+    private String defaultModel;
+
+    @Column(length = 20)
+    private String theme = "dark";
+
+    @Column(length = 10)
+    private String language = "ta-IN";
+
+    @Column(name = "voice_name", length = 150)
+    private String voiceName;
+
+    @Column(name = "hands_free")
+    private boolean handsFree;
+
+    @Column(name = "auto_speak")
+    private boolean autoSpeak;
+
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion;
+
     public User() {
     }
 
@@ -62,4 +83,19 @@ public class User {
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
+
+    public String getDefaultModel() { return defaultModel; }
+    public void setDefaultModel(String defaultModel) { this.defaultModel = defaultModel; }
+    public String getTheme() { return theme; }
+    public void setTheme(String theme) { this.theme = theme; }
+    public String getLanguage() { return language; }
+    public void setLanguage(String language) { this.language = language; }
+    public String getVoiceName() { return voiceName; }
+    public void setVoiceName(String voiceName) { this.voiceName = voiceName; }
+    public boolean isHandsFree() { return handsFree; }
+    public void setHandsFree(boolean handsFree) { this.handsFree = handsFree; }
+    public boolean isAutoSpeak() { return autoSpeak; }
+    public void setAutoSpeak(boolean autoSpeak) { this.autoSpeak = autoSpeak; }
+    public long getTokenVersion() { return tokenVersion; }
+    public void incrementTokenVersion() { this.tokenVersion++; }
 }

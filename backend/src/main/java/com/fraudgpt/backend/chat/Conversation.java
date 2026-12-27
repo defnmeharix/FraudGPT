@@ -1,6 +1,7 @@
 package com.fraudgpt.backend.chat;
 
 import com.fraudgpt.backend.user.User;
+import com.fraudgpt.backend.project.Project;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -19,6 +20,13 @@ public class Conversation {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "project_id", nullable = true)
+    private Project project;
+
+    @Column(name = "model_name", length = 150)
+    private String modelName;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -35,6 +43,10 @@ public class Conversation {
     protected void onUpdate() {
         updatedAt = LocalDateTime.now();
     }
+
+    public String getModelName() { return modelName; }
+
+    public void setModelName(String modelName) { this.modelName = modelName; }
 
     public Long getId() {
         return id;
@@ -55,6 +67,10 @@ public class Conversation {
     public void setUser(User user) {
         this.user = user;
     }
+
+    public Project getProject() { return project; }
+
+    public void setProject(Project project) { this.project = project; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
