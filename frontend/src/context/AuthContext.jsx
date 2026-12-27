@@ -5,6 +5,7 @@ const AuthContext = createContext(null)
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
+  const [isGuest, setIsGuest] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -35,14 +36,24 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     await authApi.csrf()
     const { data } = await authApi.login({ email, password })
+    setIsGuest(false)
     setUser({ id: data.id, name: data.name, email: data.email })
   }
 
   const register = async (name, email, password) => {
-    // Registration returns id/name/email but no JWT. Log in after registration.
     await authApi.csrf()
     await authApi.register({ name, email, password })
     await login(email, password)
+  }
+
+  const enterGuestMode = () => {
+    setUser(null)
+    setIsGuest(true)
+  }
+
+  const exitGuestMode = () => {
+    window.speechSynthesis?.cancel()
+    setIsGuest(false)
   }
 
   const logout = async () => {
@@ -51,11 +62,12 @@ export function AuthProvider({ children }) {
       await authApi.logout()
     } finally {
       setUser(null)
+      setIsGuest(false)
     }
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isGuest, loading, login, register, enterGuestMode, exitGuestMode, logout }}>
       {children}
     </AuthContext.Provider>
   )

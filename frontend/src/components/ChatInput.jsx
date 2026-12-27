@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Mic, MicOff, Paperclip } from 'lucide-react'
+import { ArrowUp, Mic, MicOff, Paperclip, Square } from 'lucide-react'
 
 export default function ChatInput({
   onSend,
+  onStop,
   onVoiceCommand,
   onUpload,
   onRemoveAttachment,
@@ -15,6 +16,7 @@ export default function ChatInput({
   language = 'ta-IN',
   handsFree = false,
   voiceName = '',
+  showUpload = true,
 }) {
   const [value, setValue] = useState('')
   const [listening, setListening] = useState(false)
@@ -156,26 +158,30 @@ export default function ChatInput({
         />
         <div className="composer-actions">
           <div className="composer-left">
-            <button
-              className="icon-btn subtle"
-              title="Upload PDF, DOCX, or TXT"
-              type="button"
-              onClick={() => document.querySelector('#fraudgpt-document-upload')?.click()}
-              disabled={attachmentUploading || busy}
-            >
-              <Paperclip size={17} />
-            </button>
-            <input
-              id="fraudgpt-document-upload"
-              type="file"
-              accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                event.target.value = ''
-                if (file) onUpload?.(file)
-              }}
-            />
+            {showUpload && (
+              <>
+                <button
+                  className="icon-btn subtle"
+                  title="Upload PDF, DOCX, or TXT"
+                  type="button"
+                  onClick={() => document.querySelector('#fraudgpt-document-upload')?.click()}
+                  disabled={attachmentUploading || busy}
+                >
+                  <Paperclip size={17} />
+                </button>
+                <input
+                  id="fraudgpt-document-upload"
+                  type="file"
+                  accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                  hidden
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (file) onUpload?.(file)
+                  }}
+                />
+              </>
+            )}
             <button
               className={`icon-btn voice-btn ${listening ? 'listening' : ''}`}
               type="button"
@@ -214,9 +220,21 @@ export default function ChatInput({
               </span>
             </span>
           </div>
-          <button className="send-btn" onClick={submit} disabled={!value.trim() || busy} aria-label="Send message">
-            <ArrowUp size={18} />
-          </button>
+          {busy && onStop ? (
+            <button
+              type="button"
+              className="send-btn stop-btn"
+              onClick={onStop}
+              aria-label={agentMode ? 'Cancel task' : 'Stop response'}
+              title={agentMode ? 'Cancel task' : 'Stop generating'}
+            >
+              <Square size={14} fill="currentColor" />
+            </button>
+          ) : (
+            <button className="send-btn" onClick={submit} disabled={!value.trim() || busy} aria-label="Send message">
+              <ArrowUp size={18} />
+            </button>
+          )}
         </div>
       </div>
       {speechError && <p className="voice-error" role="alert">{speechError}</p>}

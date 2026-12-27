@@ -51,6 +51,7 @@ export default function Workspace() {
   const conversationRef = useRef(null)
   const scrollAnchorRef = useRef(null)
   const shouldStickRef = useRef(true)
+  const streamAbortRef = useRef(null)
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -426,6 +427,9 @@ export default function Workspace() {
       setAttachedDocuments([])
     }
 
+    const controller = new AbortController()
+    streamAbortRef.current = controller
+
     try {
       await chatApi.stream(
         chat.id,
@@ -434,6 +438,7 @@ export default function Workspace() {
           attachmentIds: [],
         },
         {
+          signal: controller.signal,
           onToken: (token) => {
             setMessages((current) => current.map((message) =>
               message.id === assistantId
@@ -458,13 +463,29 @@ export default function Workspace() {
       setOnline(true)
       refreshChats()
     } catch (requestError) {
-      setError(requestError.message || 'The response could not be generated. Check that Ollama is running.')
-      // Preserve any tokens already received; remove only an empty placeholder.
-      setMessages((current) => current.filter((message) =>
-        message.id !== assistantId || message.content
-      ))
+      if (requestError.name === 'AbortError' || controller.signal.aborted) {
+        // Keep any tokens already received; remove only an empty placeholder.
+        setMessages((current) => current.filter((message) =>
+          message.id !== assistantId || message.content
+        ))
+      } else {
+        setError(requestError.message || 'The response could not be generated. Check that Ollama is running.')
+        // Preserve any tokens already received; remove only an empty placeholder.
+        setMessages((current) => current.filter((message) =>
+          message.id !== assistantId || message.content
+        ))
+      }
     } finally {
+      if (streamAbortRef.current === controller) streamAbortRef.current = null
       setBusy(false)
+    }
+  }
+
+  const stopResponse = () => {
+    window.speechSynthesis?.cancel()
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort()
+      streamAbortRef.current = null
     }
   }
 
@@ -553,11 +574,13 @@ export default function Workspace() {
       return true
     }
     if (['stop listening', 'கேட்பதை நிறுத்து', 'கேட்காமல் இரு'].includes(command)) return true
-    if (['cancel task', 'stop task', 'cancel agent', 'stop agent', 'பணி ரத்து', 'நிறுத்து'].includes(command)) {
-      if (['PENDING', 'RUNNING'].includes(agentTask?.status)) {
+    if (['cancel task', 'stop task', 'cancel agent', 'stop agent', 'stop', 'பணி ரத்து', 'நிறுத்து'].includes(command)) {
+      if (busy) {
+        stopResponse()
+      } else if (['PENDING', 'RUNNING'].includes(agentTask?.status)) {
         cancelAgentTask()
       } else {
-        setError('There is no active agent task to cancel.')
+        setError('There is no active response or agent task to stop.')
       }
       return true
     }
@@ -778,6 +801,7 @@ export default function Workspace() {
                   language={preferences?.language || 'ta-IN'}
                   voiceName={preferences?.voiceName || ''}
                   autoSpeak={Boolean(preferences?.autoSpeak)}
+                  isStreaming={busy && index === messages.length - 1}
                 />
               ))}
               {busy && <div className="typing"><span /><span /><span /> FraudGPT is thinking…</div>}
@@ -789,6 +813,7 @@ export default function Workspace() {
         {error && <div className="inline-error" role="alert">{error}<button onClick={() => setError('')}>Dismiss</button></div>}
         <ChatInput
           onSend={agentMode ? startAgentTask : send}
+          onStop={agentMode ? cancelAgentTask : stopResponse}
           onVoiceCommand={handleVoiceCommand}
           onUpload={uploadDocument}
           onRemoveAttachment={removeDocument}

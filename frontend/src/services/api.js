@@ -98,6 +98,103 @@ export const agentApi = {
   setToolEnabled: (toolName, enabled) => api.put(`/agent/tools/${encodeURIComponent(toolName)}/permission`, { enabled }),
 }
 
+async function streamSsePost(path, payload, { onToken, onDone, signal } = {}) {
+  await authApi.csrf()
+  const response = await fetch(`${api.defaults.baseURL}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      'X-XSRF-TOKEN': csrfToken,
+    },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+    signal,
+  })
+
+  if (!response.ok) {
+    const body = await response.text()
+    try {
+      const parsed = JSON.parse(body)
+      throw new Error(parsed.message || parsed.error || `Request failed (${response.status}).`)
+    } catch (parseErr) {
+      if (parseErr instanceof SyntaxError) {
+        throw new Error(body || `Chat request failed (${response.status}).`)
+      }
+      throw parseErr
+    }
+  }
+  if (!response.body) throw new Error('The browser did not provide a response stream.')
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let currentEvent = 'message'
+  let dataLines = []
+  let completedMessage = null
+
+  const dispatch = () => {
+    if (!dataLines.length) {
+      currentEvent = 'message'
+      return
+    }
+    const data = dataLines.join('\n')
+    if (currentEvent === 'token') {
+      onToken?.(data)
+    } else if (currentEvent === 'done') {
+      try {
+        completedMessage = JSON.parse(data)
+      } catch {
+        completedMessage = null
+      }
+      onDone?.(completedMessage)
+    } else if (currentEvent === 'error') {
+      throw new Error(data)
+    }
+    currentEvent = 'message'
+    dataLines = []
+  }
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+
+      let boundary
+      while ((boundary = buffer.indexOf('\n\n')) !== -1) {
+        const block = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
+        for (const line of block.split('\n')) {
+          if (!line || line.startsWith(':')) continue
+          if (line.startsWith('event:')) currentEvent = line.slice(6).trim()
+          else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
+        }
+        dispatch()
+      }
+    }
+
+    buffer += decoder.decode()
+    if (buffer.trim()) {
+      for (const line of buffer.split(/\r?\n/)) {
+        if (line.startsWith('event:')) currentEvent = line.slice(6).trim()
+        else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
+      }
+      dispatch()
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => {})
+    throw error
+  }
+
+  return completedMessage
+}
+
+export const guestApi = {
+  models: () => api.get('/guest/models'),
+  stream: (payload, callbacks) => streamSsePost('/guest/chat/stream', payload, callbacks),
+}
+
 export const chatApi = {
   // GET /api/chats returns ConversationResponse[] directly.
   list: () => api.get('/chats'),
@@ -114,92 +211,7 @@ export const chatApi = {
 
   // POST streaming endpoint: fetch is used because EventSource cannot send
   // both a POST body and the CSRF header required by this backend.
-  stream: async (id, payload, { onToken, onDone, signal } = {}) => {
-    await authApi.csrf()
-    const response = await fetch(
-      `${api.defaults.baseURL}/chats/${id}/messages/stream`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
-          'X-XSRF-TOKEN': csrfToken,
-        },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-        signal,
-      }
-    )
-
-    if (!response.ok) {
-      const body = await response.text()
-      throw new Error(body || `Chat request failed (${response.status}).`)
-    }
-    if (!response.body) throw new Error('The browser did not provide a response stream.')
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let currentEvent = 'message'
-    let dataLines = []
-    let completedMessage = null
-
-    const dispatch = () => {
-      if (!dataLines.length) {
-        currentEvent = 'message'
-        return
-      }
-      const data = dataLines.join('\n')
-      if (currentEvent === 'token') {
-        onToken?.(data)
-      } else if (currentEvent === 'done') {
-        try {
-          completedMessage = JSON.parse(data)
-        } catch {
-          completedMessage = null
-        }
-        onDone?.(completedMessage)
-      } else if (currentEvent === 'error') {
-        throw new Error(data)
-      }
-      currentEvent = 'message'
-      dataLines = []
-    }
-
-    try {
-      while (true) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
-
-        let boundary
-        while ((boundary = buffer.indexOf('\n\n')) !== -1) {
-          const block = buffer.slice(0, boundary)
-          buffer = buffer.slice(boundary + 2)
-          for (const line of block.split('\n')) {
-            if (!line || line.startsWith(':')) continue
-            if (line.startsWith('event:')) currentEvent = line.slice(6).trim()
-            else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
-          }
-          dispatch()
-        }
-      }
-
-      buffer += decoder.decode()
-      if (buffer.trim()) {
-        for (const line of buffer.split(/\r?\n/)) {
-          if (line.startsWith('event:')) currentEvent = line.slice(6).trim()
-          else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
-        }
-        dispatch()
-      }
-    } catch (error) {
-      await reader.cancel().catch(() => {})
-      throw error
-    }
-
-    return completedMessage
-  },
+  stream: (id, payload, callbacks) => streamSsePost(`/chats/${id}/messages/stream`, payload, callbacks),
 }
 
 export default api

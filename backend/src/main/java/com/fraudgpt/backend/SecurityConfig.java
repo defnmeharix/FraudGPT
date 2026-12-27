@@ -183,9 +183,14 @@ public class SecurityConfig {
                 .requestMatchers(
                     HttpMethod.POST,
                     "/api/auth/register",
-                    "/api/auth/login"
+                    "/api/auth/login",
+                    "/api/guest/chat/stream"
                 ).permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/auth/csrf",
+                    "/api/guest/models"
+                ).permitAll()
 
                 .anyRequest().authenticated()
             )

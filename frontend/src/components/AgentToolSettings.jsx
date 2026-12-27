@@ -1,4 +1,5 @@
-import { X, ShieldCheck, Bot } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { X, ShieldCheck, Bot, Volume2 } from 'lucide-react'
 
 export default function AgentToolSettings({
   tools,
@@ -15,10 +16,41 @@ export default function AgentToolSettings({
   runtime,
   onClose,
 }) {
+  const [voices, setVoices] = useState([])
   const enabledCount = tools.filter((tool) => tool.enabled).length
   const allEnabled = tools.length > 0 && enabledCount === tools.length
   const anyEnabled = enabledCount > 0
   const isBulkUpdating = Boolean(updatingTool)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return undefined
+    const loadVoices = () => setVoices(window.speechSynthesis.getVoices() || [])
+    loadVoices()
+    window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices)
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', loadVoices)
+  }, [])
+
+  const langPrefix = (preferences?.language || 'ta-IN').slice(0, 2).toLowerCase()
+  const sortedVoices = [...voices].sort((a, b) => {
+    const aMatch = a.lang.toLowerCase().startsWith(langPrefix) ? 0 : 1
+    const bMatch = b.lang.toLowerCase().startsWith(langPrefix) ? 0 : 1
+    if (aMatch !== bMatch) return aMatch - bMatch
+    return a.name.localeCompare(b.name)
+  })
+  const hasTamilVoice = voices.some((voice) => voice.lang.toLowerCase().startsWith('ta'))
+
+  const testVoice = () => {
+    if (typeof window === 'undefined' || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return
+    window.speechSynthesis.cancel()
+    const isTamil = (preferences?.language || 'ta-IN') === 'ta-IN'
+    const sample = isTamil ? 'வணக்கம்! நான் FraudGPT.' : 'Hello! I am FraudGPT.'
+    const utterance = new SpeechSynthesisUtterance(sample)
+    utterance.lang = isTamil ? 'ta-IN' : 'en-US'
+    const selected = sortedVoices.find((voice) => voice.name === preferences?.voiceName)
+      || sortedVoices.find((voice) => voice.lang.toLowerCase().startsWith(langPrefix))
+    if (selected) utterance.voice = selected
+    window.speechSynthesis.speak(utterance)
+  }
 
   return (
     <div className="settings-backdrop" onMouseDown={(event) => {
@@ -89,11 +121,33 @@ export default function AgentToolSettings({
               </label>
               <label>
                 Voice
-                <input
-                  value={preferences.voiceName || ''}
-                  onChange={(event) => onPreferencesChange('voiceName', event.target.value)}
-                  placeholder="Optional browser voice name"
-                />
+                <div className="voice-picker-row">
+                  <select
+                    value={preferences.voiceName || ''}
+                    onChange={(event) => onPreferencesChange('voiceName', event.target.value)}
+                  >
+                    <option value="">Auto-select matching voice</option>
+                    {sortedVoices.map((voice) => (
+                      <option key={`${voice.name}-${voice.lang}`} value={voice.name}>
+                        {voice.name} ({voice.lang})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="voice-test-btn"
+                    onClick={testVoice}
+                    title="Test selected voice"
+                    aria-label="Test selected voice"
+                  >
+                    <Volume2 size={14} /> Test
+                  </button>
+                </div>
+                {(preferences.language || 'ta-IN') === 'ta-IN' && !hasTamilVoice && (
+                  <small className="speech-hint">
+                    No Tamil voice detected yet. On macOS, install one in System Settings → Accessibility → Spoken Content.
+                  </small>
+                )}
               </label>
               <label>
                 Current password
