@@ -308,7 +308,7 @@ export default function ChatInput({
               <>
                 <button
                   className="icon-btn subtle"
-                  title="Upload PDF, DOCX, or TXT (max 10 MB)"
+                  title="Upload or drop PDF, DOCX, ZIP, text & code (max 50 MB)"
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={attachmentUploading || busy}
@@ -319,12 +319,13 @@ export default function ChatInput({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                  multiple
+                  accept=".pdf,.docx,.zip,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.log,.yaml,.yml,.ini,.cfg,.properties,.toml,.java,.js,.jsx,.mjs,.cjs,.ts,.tsx,.py,.css,.scss,.sql,.sh,.zsh,.c,.cpp,.h,.go,.rs,.kt,.swift,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/zip,text/plain,text/markdown,text/csv,application/json,application/xml,text/html"
                   hidden
                   onChange={(event) => {
-                    const file = event.target.files?.[0]
+                    const files = Array.from(event.target.files || [])
                     event.target.value = ''
-                    if (file) onUpload?.(file)
+                    if (files.length) onUpload?.(files)
                   }}
                 />
               </>

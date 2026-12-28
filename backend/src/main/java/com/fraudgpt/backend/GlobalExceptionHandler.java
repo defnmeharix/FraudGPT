@@ -56,13 +56,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, String>> handleMaxUpload(MaxUploadSizeExceededException exception) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-                .body(Map.of("error", "Content Too Large", "message", "Uploaded file exceeds the allowed size limit"));
+                .body(Map.of("error", "Content Too Large", "message", "Uploaded file exceeds the 50 MB size limit"));
     }
 
     @ExceptionHandler({MultipartException.class, MissingServletRequestPartException.class})
     public ResponseEntity<Map<String, String>> handleMultipartError(Exception exception) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("error", "Bad Request", "message", "Invalid file upload. Please select a PDF, DOCX, or TXT file (max 10 MB)."));
+                .body(Map.of("error", "Bad Request", "message", "Invalid file upload. Supported: PDF, DOCX, ZIP, TXT, MD, CSV, JSON, XML, HTML, YAML, and code files (max 50 MB)."));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

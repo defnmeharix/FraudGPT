@@ -77,4 +77,33 @@ class DocumentTextExtractorTests {
                 200000,
                 extractor.limit("x".repeat(250000)).length());
     }
+
+    @Test
+    void extractsReadableZipEntriesAndSkipsSecretsAndTraversal() throws Exception {
+        byte[] bytes;
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+             java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(output)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("notes/readme.md"));
+            zip.write("Hello from zip archive".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+
+            zip.putNextEntry(new java.util.zip.ZipEntry(".env"));
+            zip.write("SECRET_VALUE=should_not_appear".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+
+            zip.putNextEntry(new java.util.zip.ZipEntry("../evil.txt"));
+            zip.write("traversal".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+
+            zip.finish();
+            bytes = output.toByteArray();
+        }
+
+        String text = extractor.extract(bytes, "application/zip", "bundle.zip");
+
+        assertTrue(text.contains("Hello from zip archive"));
+        assertFalse(text.contains("should_not_appear"));
+        assertFalse(text.contains("traversal"));
+        assertTrue(text.contains(".env"));
+    }
 }

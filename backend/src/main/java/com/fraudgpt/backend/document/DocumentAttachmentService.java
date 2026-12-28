@@ -32,14 +32,20 @@ public class DocumentAttachmentService {
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "application/pdf",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "text/plain");
-    private static final int MAX_FILE_BYTES = 10 * 1024 * 1024;
+            "application/zip",
+            "text/plain",
+            "text/markdown",
+            "text/csv",
+            "text/html",
+            "application/json",
+            "application/xml");
 
     private final DocumentAttachmentRepository repository;
     private final ConversationRepository conversationRepository;
     private final UserRepository userRepository;
     private final DocumentTextExtractor extractor;
     private final Path storageRoot;
+    private final long maxFileBytes;
     private final int maxExtractedChars;
 
     public DocumentAttachmentService(
@@ -48,6 +54,7 @@ public class DocumentAttachmentService {
             UserRepository userRepository,
             DocumentTextExtractor extractor,
             @Value("${fraudgpt.documents.storage-dir:${user.home}/.fraudgpt/documents}") String storageDir,
+            @Value("${fraudgpt.documents.max-file-size:52428800}") long maxFileBytes,
             @Value("${fraudgpt.documents.max-extracted-chars:200000}") int maxExtractedChars)
             throws IOException {
         this.repository = repository;
@@ -55,6 +62,7 @@ public class DocumentAttachmentService {
         this.userRepository = userRepository;
         this.extractor = extractor;
         Path configuredStorageRoot = Path.of(storageDir).toAbsolutePath().normalize();
+        this.maxFileBytes = maxFileBytes;
         this.maxExtractedChars = maxExtractedChars;
         Files.createDirectories(configuredStorageRoot);
         if (Files.isSymbolicLink(configuredStorageRoot)
@@ -79,9 +87,9 @@ public class DocumentAttachmentService {
         }
         validateFile(file);
         byte[] bytes = file.getBytes();
-        if (bytes.length > MAX_FILE_BYTES) {
+        if (bytes.length > maxFileBytes) {
             throw new ResponseStatusException(
-                    HttpStatus.PAYLOAD_TOO_LARGE, "Document exceeds the 10 MB limit");
+                    HttpStatus.PAYLOAD_TOO_LARGE, "Document exceeds the 50 MB limit");
         }
 
         String originalName = safeOriginalName(file.getOriginalFilename());
@@ -89,7 +97,7 @@ public class DocumentAttachmentService {
         if (!ALLOWED_TYPES.contains(mediaType)) {
             throw new ResponseStatusException(
                     HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                    "Only PDF, DOCX, and TXT documents are supported");
+                    "Unsupported file type. Supported: PDF, DOCX, ZIP, TXT, MD, CSV, JSON, XML, HTML, YAML, and code files.");
         }
         validateSignature(bytes, mediaType);
         String extractedText;
@@ -265,9 +273,9 @@ public class DocumentAttachmentService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Document file is empty");
         }
-        if (file.getSize() > MAX_FILE_BYTES) {
+        if (file.getSize() > maxFileBytes) {
             throw new ResponseStatusException(
-                    HttpStatus.PAYLOAD_TOO_LARGE, "Document exceeds the 10 MB limit");
+                    HttpStatus.PAYLOAD_TOO_LARGE, "Document exceeds the 50 MB limit");
         }
     }
 
@@ -284,7 +292,13 @@ public class DocumentAttachmentService {
         if (lower.endsWith(".docx")) {
             return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
         }
-        if (lower.endsWith(".txt")) return "text/plain";
+        if (lower.endsWith(".zip")) return "application/zip";
+        if (lower.endsWith(".md") || lower.endsWith(".markdown")) return "text/markdown";
+        if (lower.endsWith(".csv") || lower.endsWith(".tsv")) return "text/csv";
+        if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".xml")) return "application/xml";
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html";
+        if (DocumentTextExtractor.isTextExtension(lower)) return "text/plain";
         return declaredType == null ? "application/octet-stream" : declaredType;
     }
 
@@ -305,12 +319,22 @@ public class DocumentAttachmentService {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY, "The DOCX signature is invalid");
         }
+        if (mediaType.equals("application/zip")
+                && !(bytes.length >= 4
+                && (bytes[0] & 0xff) == 0x50
+                && (bytes[1] & 0xff) == 0x4b
+                && (((bytes[2] & 0xff) == 0x03 && (bytes[3] & 0xff) == 0x04)
+                    || ((bytes[2] & 0xff) == 0x05 && (bytes[3] & 0xff) == 0x06)))) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_ENTITY, "The ZIP archive signature is invalid");
+        }
     }
 
     private String extensionFor(String mediaType) {
         return switch (mediaType) {
             case "application/pdf" -> "pdf";
             case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx";
+            case "application/zip" -> "zip";
             default -> "txt";
         };
     }

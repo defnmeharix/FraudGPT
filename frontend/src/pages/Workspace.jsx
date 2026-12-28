@@ -45,6 +45,7 @@ export default function Workspace() {
   const [attachedDocuments, setAttachedDocuments] = useState([])
   const [conversationDocuments, setConversationDocuments] = useState([])
   const [attachmentUploading, setAttachmentUploading] = useState(false)
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false)
   const [preferences, setPreferences] = useState(null)
   const [runtimeStatus, setRuntimeStatus] = useState(null)
   const [savingPreferences, setSavingPreferences] = useState(false)
@@ -52,6 +53,7 @@ export default function Workspace() {
   const scrollAnchorRef = useRef(null)
   const shouldStickRef = useRef(true)
   const streamAbortRef = useRef(null)
+  const dragCounterRef = useRef(0)
 
   useEffect(() => {
     const onKeyDown = (event) => {
@@ -530,22 +532,45 @@ export default function Workspace() {
     }
   }
 
+  const ALLOWED_EXTENSIONS = [
+    '.pdf', '.docx', '.zip', '.txt', '.md', '.markdown', '.csv', '.tsv',
+    '.json', '.xml', '.html', '.htm', '.log', '.yaml', '.yml', '.ini', '.cfg',
+    '.properties', '.toml', '.java', '.js', '.jsx', '.mjs', '.cjs', '.ts',
+    '.tsx', '.py', '.css', '.scss', '.sql', '.sh', '.zsh', '.c', '.cpp',
+    '.h', '.go', '.rs', '.kt', '.swift',
+  ]
+  const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
   const uploadDocument = async (file) => {
-    if (attachmentUploading) return
+    if (!file || attachmentUploading) return
+    await uploadDocuments([file])
+  }
+
+  const uploadDocuments = async (fileList) => {
+    const files = Array.from(fileList || []).filter(Boolean)
+    if (!files.length || attachmentUploading) return
     setError('')
-    const lowerName = String(file?.name || '').toLowerCase()
-    if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.docx') && !lowerName.endsWith('.txt')) {
-      setError('Only PDF, DOCX, and TXT documents are supported right now.')
-      return
+
+    const validFiles = []
+    for (const file of files) {
+      const lowerName = String(file?.name || '').toLowerCase()
+      const supported = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext))
+      if (!supported) {
+        setError(`Unsupported file "${file.name}". Supported: PDF, DOCX, ZIP, TXT, MD, CSV, JSON, XML, HTML, YAML, and code files.`)
+        continue
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setError(`"${file.name}" exceeds the 50 MB size limit.`)
+        continue
+      }
+      if (file.size === 0) {
+        setError(`"${file.name}" is empty.`)
+        continue
+      }
+      validFiles.push(file)
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('Document exceeds the 10 MB size limit.')
-      return
-    }
-    if (file.size === 0) {
-      setError('The selected document is empty.')
-      return
-    }
+    if (!validFiles.length) return
+
     setAttachmentUploading(true)
     try {
       let chat = active
@@ -553,16 +578,51 @@ export default function Workspace() {
         chat = await createChat()
         if (!chat) return
       }
-      const { data } = await documentApi.upload(chat.id, file)
-      setAttachedDocuments((current) => [data, ...current.filter((item) => item.id !== data.id)])
+      for (const file of validFiles) {
+        const { data } = await documentApi.upload(chat.id, file)
+        setAttachedDocuments((current) => [data, ...current.filter((item) => item.id !== data.id)])
+      }
     } catch (requestError) {
       const status = requestError.response?.status
       setError(
         requestError.response?.data?.message
-        || (status ? `Could not upload document (HTTP ${status}). Make sure it is a valid PDF, DOCX, or TXT under 10 MB.` : (requestError.message || 'Could not upload document.'))
+        || (status ? `Could not upload document (HTTP ${status}). Supported: PDF, DOCX, ZIP, TXT, MD, CSV, JSON, code files (max 50 MB).` : (requestError.message || 'Could not upload document.'))
       )
     } finally {
       setAttachmentUploading(false)
+    }
+  }
+
+  const handleDragEnter = (event) => {
+    if (!event.dataTransfer?.types?.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    dragCounterRef.current += 1
+    setIsDraggingFiles(true)
+  }
+
+  const handleDragOver = (event) => {
+    if (!event.dataTransfer?.types?.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  const handleDragLeave = (event) => {
+    if (!event.dataTransfer?.types?.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1)
+    if (dragCounterRef.current === 0) setIsDraggingFiles(false)
+  }
+
+  const handleDrop = (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+    dragCounterRef.current = 0
+    setIsDraggingFiles(false)
+    if (event.dataTransfer?.files?.length) {
+      uploadDocuments(event.dataTransfer.files)
     }
   }
 
@@ -629,7 +689,21 @@ export default function Workspace() {
           onToggle={() => setCollapsed((value) => !value)}
         />
       </div>
-      <main className="main-area">
+      <main
+        className={`main-area ${isDraggingFiles ? 'main-area-dragging' : ''}`}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {isDraggingFiles && (
+          <div className="drop-overlay" aria-hidden="true">
+            <div className="drop-overlay-card">
+              <strong>Drop files to attach</strong>
+              <span>PDF, DOCX, ZIP, TXT, MD, CSV, JSON &amp; code files · up to 50 MB</span>
+            </div>
+          </div>
+        )}
         <header className="topbar">
           <div className="topbar-left">
             <button className="icon-btn mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu">
@@ -833,7 +907,7 @@ export default function Workspace() {
           onSend={agentMode ? startAgentTask : send}
           onStop={agentMode ? cancelAgentTask : stopResponse}
           onVoiceCommand={handleVoiceCommand}
-          onUpload={uploadDocument}
+          onUpload={uploadDocuments}
           onRemoveAttachment={removeDocument}
           attachments={attachedDocuments}
           attachmentUploading={attachmentUploading}
