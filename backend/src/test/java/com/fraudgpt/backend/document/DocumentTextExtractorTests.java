@@ -106,4 +106,35 @@ class DocumentTextExtractorTests {
         assertFalse(text.contains("traversal"));
         assertTrue(text.contains(".env"));
     }
+
+    @Test
+    void extractsDocxTextViaXmlFallbackIgnoringEmbeddedMedia() throws Exception {
+        byte[] bytes;
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream();
+             java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(output)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("word/document.xml"));
+            String xml = """
+                    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                      <w:body>
+                        <w:p><w:r><w:t>Fallback paragraph text</w:t></w:r></w:p>
+                        <w:p><w:r><w:t>Second line</w:t></w:r></w:p>
+                      </w:body>
+                    </w:document>
+                    """;
+            zip.write(xml.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+
+            zip.putNextEntry(new java.util.zip.ZipEntry("word/media/large_photo.bin"));
+            zip.write(new byte[64 * 1024]);
+            zip.closeEntry();
+
+            zip.finish();
+            bytes = output.toByteArray();
+        }
+
+        String text = extractor.extractDocxXmlFallback(bytes);
+
+        assertTrue(text.contains("Fallback paragraph text"));
+        assertTrue(text.contains("Second line"));
+    }
 }

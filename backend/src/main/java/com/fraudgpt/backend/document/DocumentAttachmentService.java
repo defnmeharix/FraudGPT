@@ -4,6 +4,8 @@ import com.fraudgpt.backend.chat.Conversation;
 import com.fraudgpt.backend.chat.ConversationRepository;
 import com.fraudgpt.backend.user.User;
 import com.fraudgpt.backend.user.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -28,6 +30,8 @@ import java.util.UUID;
 
 @Service
 public class DocumentAttachmentService {
+
+    private static final Logger log = LoggerFactory.getLogger(DocumentAttachmentService.class);
 
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "application/pdf",
@@ -107,9 +111,12 @@ public class DocumentAttachmentService {
                 extractedText = extractedText.substring(0, maxExtractedChars);
             }
         } catch (Exception exception) {
+            log.warn("Document text extraction failed: mediaType={}, sizeBytes={}, cause={}",
+                    mediaType, bytes.length, exception.getClass().getSimpleName()
+                            + (exception.getMessage() != null ? ": " + exception.getMessage() : ""));
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Could not extract text from the document",
+                    "Could not extract text from the document (" + exception.getClass().getSimpleName() + "). Try saving it as PDF or TXT.",
                     exception);
         }
         if (extractedText.isBlank()) {
@@ -316,6 +323,15 @@ public class DocumentAttachmentService {
                 && (bytes[1] & 0xff) == 0x4b
                 && (bytes[2] & 0xff) == 0x03
                 && (bytes[3] & 0xff) == 0x04)) {
+            if (bytes.length >= 4
+                    && (bytes[0] & 0xff) == 0xd0
+                    && (bytes[1] & 0xff) == 0xcf
+                    && (bytes[2] & 0xff) == 0x11
+                    && (bytes[3] & 0xff) == 0xe0) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "This is a legacy .doc (Word 97-2003) file. Please re-save it as .docx or .pdf and upload again.");
+            }
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_ENTITY, "The DOCX signature is invalid");
         }

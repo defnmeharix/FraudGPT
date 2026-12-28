@@ -23,6 +23,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLStreamConstants;
+import javax.xml.stream.XMLStreamReader;
 
 @Component
 public class DocumentTextExtractor {
@@ -63,6 +66,20 @@ public class DocumentTextExtractor {
     }
 
     private String extractDocx(byte[] bytes) throws IOException, InvalidFormatException {
+        try {
+            return extractDocxWithPoi(bytes);
+        } catch (Exception poiFailure) {
+            String fallback = extractDocxXmlFallback(bytes);
+            if (!fallback.isBlank()) {
+                return fallback;
+            }
+            if (poiFailure instanceof IOException io) throw io;
+            if (poiFailure instanceof InvalidFormatException invalid) throw invalid;
+            throw new IOException("Could not parse DOCX document", poiFailure);
+        }
+    }
+
+    private String extractDocxWithPoi(byte[] bytes) throws IOException, InvalidFormatException {
         List<String> sections = new ArrayList<>();
         try (OPCPackage opc = OPCPackage.open(new ByteArrayInputStream(bytes));
              XWPFDocument document = new XWPFDocument(opc)) {
@@ -83,6 +100,75 @@ public class DocumentTextExtractor {
             }
         }
         return String.join("\n", sections);
+    }
+
+    String extractDocxXmlFallback(byte[] bytes) throws IOException {
+        XMLInputFactory factory = XMLInputFactory.newInstance();
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+
+        StringBuilder result = new StringBuilder();
+        int xmlEntriesBudget = 8;
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null && xmlEntriesBudget > 0) {
+                String name = entry.getName().replace('\\', '/').toLowerCase(Locale.ROOT);
+                // Only inspect document body, headers, footers, footnotes — skip huge word/media/* images.
+                boolean isReadablePart = name.equals("word/document.xml")
+                        || name.startsWith("word/header") && name.endsWith(".xml")
+                        || name.startsWith("word/footer") && name.endsWith(".xml")
+                        || name.equals("word/footnotes.xml")
+                        || name.equals("word/endnotes.xml");
+                if (entry.isDirectory() || !isReadablePart) {
+                    zip.closeEntry();
+                    continue;
+                }
+                xmlEntriesBudget--;
+                byte[] xmlBytes = readBounded(zip, 8 * 1024 * 1024);
+                parseWordXmlText(factory, xmlBytes, result);
+                if (result.length() >= MAX_EXTRACTED_CHARS) {
+                    break;
+                }
+                zip.closeEntry();
+            }
+        }
+        return result.toString().strip();
+    }
+
+    private void parseWordXmlText(XMLInputFactory factory, byte[] xmlBytes, StringBuilder out) {
+        try {
+            XMLStreamReader reader = factory.createXMLStreamReader(new ByteArrayInputStream(xmlBytes));
+            boolean inText = false;
+            while (reader.hasNext() && out.length() < MAX_EXTRACTED_CHARS) {
+                int event = reader.next();
+                if (event == XMLStreamConstants.START_ELEMENT) {
+                    String local = reader.getLocalName();
+                    if ("t".equals(local) || "delText".equals(local)) {
+                        inText = true;
+                    } else if ("tab".equals(local)) {
+                        out.append('\t');
+                    } else if ("br".equals(local) || "cr".equals(local)) {
+                        out.append('\n');
+                    }
+                } else if (event == XMLStreamConstants.CHARACTERS && inText) {
+                    out.append(reader.getText());
+                } else if (event == XMLStreamConstants.END_ELEMENT) {
+                    String local = reader.getLocalName();
+                    if ("t".equals(local) || "delText".equals(local)) {
+                        inText = false;
+                    } else if ("p".equals(local) || "tr".equals(local)) {
+                        if (out.length() > 0 && out.charAt(out.length() - 1) != '\n') {
+                            out.append('\n');
+                        }
+                    } else if ("tc".equals(local)) {
+                        out.append(" | ");
+                    }
+                }
+            }
+            reader.close();
+        } catch (Exception ignored) {
+            // Stop gracefully on malformed/truncated XML tail while keeping extracted prefix
+        }
     }
 
     private String extractZip(byte[] bytes) throws IOException {
