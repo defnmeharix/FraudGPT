@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "FraudGPT by Meharish",
+  "version": "1.0.0",
+  "description": "Use your private FraudGPT AI assistant in Chrome Side Panel to chat, summarize webpages, and read replies in Tamil or English.",
+  "permissions": ["sidePanel", "activeTab", "scripting"],
+  "host_permissions": [
+    "https://meharishs-macbook-pro.taild70b84.ts.net/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Open FraudGPT Side Panel"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}

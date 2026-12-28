@@ -34,4 +34,16 @@ class SecurityConfigTests {
                 () -> SecurityConfig.parseAllowedOrigins(
                         "https://app.example.com,"));
     }
+
+    @Test
+    void allowsOnlyExplicitValidChromeExtensionIds() {
+        String validExt = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+        assertEquals(List.of(validExt), SecurityConfig.parseAllowedOrigins(validExt));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SecurityConfig.parseAllowedOrigins("chrome-extension://*"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SecurityConfig.parseAllowedOrigins("chrome-extension://short"));
+    }
 }

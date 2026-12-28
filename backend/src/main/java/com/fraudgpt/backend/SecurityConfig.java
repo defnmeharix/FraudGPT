@@ -113,6 +113,19 @@ public class SecurityConfig {
                 throw new IllegalArgumentException("Invalid CORS origin", exception);
             }
             String scheme = uri.getScheme();
+            if ("chrome-extension".equalsIgnoreCase(scheme)) {
+                if (uri.getHost() == null
+                        || !uri.getHost().matches("[a-p]{32}")
+                        || uri.getRawUserInfo() != null
+                        || (uri.getRawPath() != null && !uri.getRawPath().isEmpty())
+                        || uri.getRawQuery() != null
+                        || uri.getRawFragment() != null
+                        || uri.getPort() != -1) {
+                    throw new IllegalArgumentException(
+                            "Chrome extension CORS origins must be exact chrome-extension://<32-char-id> values");
+                }
+                continue;
+            }
             if (uri.getHost() == null
                     || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
                     || uri.getRawUserInfo() != null
