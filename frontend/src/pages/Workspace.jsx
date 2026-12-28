@@ -419,6 +419,7 @@ export default function Workspace() {
         setChats((current) => current.map((item) => String(item.id) === String(chat.id) ? { ...item, title: nextTitle } : item))
       }
     }
+    const pendingAttachmentIds = attachedDocuments.map((item) => item.id)
     if (attachedDocuments.length > 0) {
       setConversationDocuments((current) => {
         const existing = new Set(current.map((item) => item.id))
@@ -435,7 +436,7 @@ export default function Workspace() {
         chat.id,
         {
           content,
-          attachmentIds: [],
+          attachmentIds: pendingAttachmentIds,
         },
         {
           signal: controller.signal,
@@ -532,6 +533,19 @@ export default function Workspace() {
   const uploadDocument = async (file) => {
     if (attachmentUploading) return
     setError('')
+    const lowerName = String(file?.name || '').toLowerCase()
+    if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.docx') && !lowerName.endsWith('.txt')) {
+      setError('Only PDF, DOCX, and TXT documents are supported right now.')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setError('Document exceeds the 10 MB size limit.')
+      return
+    }
+    if (file.size === 0) {
+      setError('The selected document is empty.')
+      return
+    }
     setAttachmentUploading(true)
     try {
       let chat = active
@@ -542,7 +556,11 @@ export default function Workspace() {
       const { data } = await documentApi.upload(chat.id, file)
       setAttachedDocuments((current) => [data, ...current.filter((item) => item.id !== data.id)])
     } catch (requestError) {
-      setError(requestError.response?.data?.message || requestError.message || 'Could not upload document.')
+      const status = requestError.response?.status
+      setError(
+        requestError.response?.data?.message
+        || (status ? `Could not upload document (HTTP ${status}). Make sure it is a valid PDF, DOCX, or TXT under 10 MB.` : (requestError.message || 'Could not upload document.'))
+      )
     } finally {
       setAttachmentUploading(false)
     }

@@ -74,12 +74,13 @@ export const modelApi = {
 }
 
 export const documentApi = {
-  upload: (conversationId, file) => {
+  upload: async (conversationId, file) => {
+    await authApi.csrf()
     const form = new FormData()
     form.append('file', file)
     if (conversationId) form.append('conversationId', String(conversationId))
     return api.post('/documents', form, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': undefined },
     })
   },
   list: () => api.get('/documents'),

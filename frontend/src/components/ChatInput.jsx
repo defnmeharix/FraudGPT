@@ -37,6 +37,7 @@ export default function ChatInput({
   const [micPermission, setMicPermission] = useState('unknown')
   const [showMicGuide, setShowMicGuide] = useState(false)
   const textarea = useRef(null)
+  const fileInputRef = useRef(null)
   const recognition = useRef(null)
   const handsFreeIntent = useRef(false)
   const transcript = useRef('')
@@ -255,6 +256,11 @@ export default function ChatInput({
           Listening ({language === 'ta-IN' ? 'Tamil' : 'English'})… tap mic to stop
         </div>
       )}
+      {attachmentUploading && (
+        <div className="voice-listening-pill uploading-pill" role="status">
+          Uploading and reading document…
+        </div>
+      )}
       <div className="composer">
         {attachments.length > 0 && (
           <div className="attachment-chips" aria-label="Pending attachments">
@@ -302,15 +308,16 @@ export default function ChatInput({
               <>
                 <button
                   className="icon-btn subtle"
-                  title="Upload PDF, DOCX, or TXT"
+                  title="Upload PDF, DOCX, or TXT (max 10 MB)"
                   type="button"
-                  onClick={() => document.querySelector('#fraudgpt-document-upload')?.click()}
+                  onClick={() => fileInputRef.current?.click()}
                   disabled={attachmentUploading || busy}
+                  aria-label="Upload document"
                 >
                   <Paperclip size={17} />
                 </button>
                 <input
-                  id="fraudgpt-document-upload"
+                  ref={fileInputRef}
                   type="file"
                   accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
                   hidden
