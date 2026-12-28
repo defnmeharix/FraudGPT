@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUp, Mic, MicOff, Paperclip, Square } from 'lucide-react'
 
 const MIC_GUIDE_SEEN_KEY = 'fraudgpt_mic_guide_seen'
+const VOICE_LOCALE_KEY = 'fraudgpt_voice_locale'
 
 function deniedHelpMessage() {
   const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
@@ -12,6 +13,11 @@ function deniedHelpMessage() {
     return 'Microphone access is blocked. Tap the site settings/lock icon next to the URL → Permissions → Microphone → Allow, then reload.'
   }
   return 'Microphone access is blocked. Allow Microphone for this site in your browser address bar or System Settings, then reload.'
+}
+
+function normalizeVoiceLocale(lang) {
+  if (lang === 'ta-IN' || lang === 'en-IN' || lang === 'en-US') return lang
+  return 'ta-IN'
 }
 
 export default function ChatInput({
@@ -33,9 +39,19 @@ export default function ChatInput({
 }) {
   const [value, setValue] = useState('')
   const [listening, setListening] = useState(false)
+  const [interimText, setInterimText] = useState('')
   const [speechError, setSpeechError] = useState('')
   const [micPermission, setMicPermission] = useState('unknown')
   const [showMicGuide, setShowMicGuide] = useState(false)
+  const [voiceLocale, setVoiceLocale] = useState(() => {
+    try {
+      const saved = localStorage.getItem(VOICE_LOCALE_KEY)
+      if (saved === 'ta-IN' || saved === 'en-IN' || saved === 'en-US') return saved
+    } catch {
+      // Ignore storage errors
+    }
+    return normalizeVoiceLocale(language)
+  })
   const textarea = useRef(null)
   const fileInputRef = useRef(null)
   const recognition = useRef(null)
@@ -44,6 +60,16 @@ export default function ChatInput({
   const speechSupported = typeof window !== 'undefined'
     && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
   const isSecureContextOk = typeof window === 'undefined' || window.isSecureContext
+
+  useEffect(() => {
+    if (language === 'ta-IN' || language === 'en-IN' || language === 'en-US') {
+      try {
+        if (!localStorage.getItem(VOICE_LOCALE_KEY)) setVoiceLocale(language)
+      } catch {
+        setVoiceLocale(language)
+      }
+    }
+  }, [language])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !navigator.permissions?.query) return undefined
@@ -58,14 +84,21 @@ export default function ChatInput({
           if (active) setMicPermission(status.state)
         }
       })
-      .catch(() => {
-        // Safari/older browsers may not support permissions.query('microphone')
-      })
+      .catch(() => {})
     return () => {
       active = false
       if (statusRef) statusRef.onchange = null
     }
   }, [])
+
+  const changeVoiceLocale = (next) => {
+    setVoiceLocale(next)
+    try {
+      localStorage.setItem(VOICE_LOCALE_KEY, next)
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   const submit = () => {
     const text = value.trim()
@@ -86,7 +119,7 @@ export default function ChatInput({
       try {
         localStorage.setItem(MIC_GUIDE_SEEN_KEY, '1')
       } catch {
-        // Ignore storage restrictions
+        // Ignore storage errors
       }
       return true
     } catch (error) {
@@ -111,20 +144,27 @@ export default function ChatInput({
     }
 
     setSpeechError('')
+    setInterimText('')
     setShowMicGuide(false)
     handsFreeIntent.current = handsFree
     transcript.current = ''
     const instance = new SpeechRecognition()
-    instance.lang = language === 'ta-IN' ? 'ta-IN' : 'en-US'
+    instance.lang = voiceLocale
     instance.continuous = handsFree
-    instance.interimResults = false
-    instance.maxAlternatives = 1
+    instance.interimResults = true
+    instance.maxAlternatives = 3
     instance.onresult = (event) => {
+      let live = ''
       for (let index = event.resultIndex; index < event.results.length; index += 1) {
-        if (event.results[index].isFinal) {
-          transcript.current += ` ${event.results[index][0].transcript}`
+        const result = event.results[index]
+        const bestText = result[0]?.transcript || ''
+        if (result.isFinal) {
+          transcript.current += ` ${bestText}`
+        } else {
+          live += bestText
         }
       }
+      setInterimText(live.trim())
     }
     instance.onerror = (event) => {
       if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
@@ -140,6 +180,7 @@ export default function ChatInput({
     }
     instance.onend = () => {
       setListening(false)
+      setInterimText('')
       recognition.current = null
       const spokenText = transcript.current.trim()
       if (!spokenText) {
@@ -229,6 +270,12 @@ export default function ChatInput({
     }
   }, [])
 
+  const localeLabel = voiceLocale === 'ta-IN'
+    ? 'Tamil'
+    : voiceLocale === 'en-IN'
+      ? 'Tanglish / EN-IN'
+      : 'English'
+
   return (
     <div className="composer-wrap">
       {showMicGuide && (
@@ -236,8 +283,8 @@ export default function ChatInput({
           <div>
             <strong>Allow microphone access for voice commands</strong>
             <p>
-              Tap <b>Enable &amp; Allow</b> below, then choose <b>Allow</b> when your browser asks for microphone access.
-              This works for Tamil (ta-IN) and English voice commands.
+              Tap <b>Enable &amp; Allow</b> below, then choose <b>Allow</b> when your browser asks.
+              Tip: pick <b>Tanglish (EN-IN)</b> when mixing Tamil and English words, or <b>தமிழ் (ta-IN)</b> for pure Tamil.
             </p>
           </div>
           <div className="voice-guide-actions">
@@ -253,7 +300,7 @@ export default function ChatInput({
       {listening && (
         <div className="voice-listening-pill" role="status">
           <span className="voice-pulse" />
-          Listening ({language === 'ta-IN' ? 'Tamil' : 'English'})… tap mic to stop
+          <span>Listening ({localeLabel}){interimText ? `: “${interimText}”` : '… tap Stop when done'}</span>
         </div>
       )}
       {attachmentUploading && (
@@ -289,7 +336,7 @@ export default function ChatInput({
           ref={textarea}
           rows="1"
           value={value}
-          placeholder={agentMode ? 'Describe a task to plan…' : 'Message FraudGPT…'}
+          placeholder={agentMode ? 'Describe a task to plan…' : 'Message FraudGPT (English, தமிழ், or Tanglish)…'}
           onChange={(event) => {
             setValue(event.target.value)
             event.target.style.height = 'auto'
@@ -331,7 +378,7 @@ export default function ChatInput({
               </>
             )}
             <button
-              className={`icon-btn voice-btn ${listening ? 'listening' : ''}`}
+              className={`voice-labeled-btn ${listening ? 'listening' : ''}`}
               type="button"
               onClick={handleMicClick}
               disabled={busy && !listening}
@@ -341,8 +388,21 @@ export default function ChatInput({
                 ? 'Voice input · approve microphone access on first use'
                 : 'Speech recognition requires Chrome or Safari'}
             >
-              {listening ? <MicOff size={17} /> : <Mic size={17} />}
+              {listening ? <MicOff size={15} /> : <Mic size={15} />}
+              <span>{listening ? 'Stop' : 'Speak'}</span>
             </button>
+            <select
+              className="voice-lang-select"
+              aria-label="Voice recognition language"
+              value={voiceLocale}
+              onChange={(event) => changeVoiceLocale(event.target.value)}
+              disabled={listening}
+              title="Choose தமிழ் for pure Tamil, or Tanglish (EN-IN) for mixed Tamil + English"
+            >
+              <option value="ta-IN">தமிழ்</option>
+              <option value="en-IN">Tanglish</option>
+              <option value="en-US">EN-US</option>
+            </select>
             <span
               className="model-select-wrap"
               title={agentMode
@@ -355,8 +415,8 @@ export default function ChatInput({
               <span>
                 {agentMode
                   ? (enabledToolCount > 0
-                    ? `${enabledToolCount} tool${enabledToolCount === 1 ? '' : 's'} enabled · approval required`
-                    : 'Planning only · no tools enabled')
+                    ? `${enabledToolCount} tool${enabledToolCount === 1 ? '' : 's'} · approval`
+                    : 'Planning only')
                   : model}
               </span>
             </span>
@@ -382,10 +442,10 @@ export default function ChatInput({
       <p className="disclaimer">
         {agentMode
           ? (enabledToolCount > 0
-            ? 'Agent Mode proposes steps and waits for your approval before running any enabled tool. Voice objectives submit when recognition ends.'
-            : 'No agent tools are enabled yet. Open Settings to enable local tools. Voice objectives submit when recognition ends.')
+            ? 'Agent Mode proposes steps and waits for your approval before running any enabled tool.'
+            : 'Enable web or local tools in Settings to use Agent actions.')
           : 'FraudGPT can make mistakes. Check important information.'}
-        {' '}Approve microphone access when prompted to use voice commands.
+        {' '}Use <b>Tanglish</b> for mixed Tamil+English voice, and approve mic access when prompted.
       </p>
     </div>
   )

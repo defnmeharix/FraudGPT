@@ -7,9 +7,9 @@ import AgentToolSettings from '../components/AgentToolSettings'
 import { agentApi, authApi, chatApi, documentApi, modelApi, projectApi } from '../services/api'
 
 const suggestions = [
-  { icon: Lightbulb, title: 'Explore an idea', text: 'Help me think through a new idea' },
-  { icon: Code2, title: 'Write some code', text: 'Help me build a React component' },
-  { icon: PenLine, title: 'Write something', text: 'Help me write a clear, thoughtful email' },
+  { icon: Lightbulb, title: 'Ask in Tanglish', text: 'Enakku API na enna nu simple ah Tanglish la explain pannu' },
+  { icon: Code2, title: 'Write some code', text: 'Help me build a clean React component' },
+  { icon: PenLine, title: 'Summarize or draft', text: 'Help me write a clear, thoughtful email or summarize a file I drop here' },
 ]
 
 const normalizeMessages = (items) => (Array.isArray(items) ? items : []).map((message) => ({

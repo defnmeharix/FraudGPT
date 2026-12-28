@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { LogIn, RotateCcw, Sparkles } from 'lucide-react'
+import { Code2, Languages, Lightbulb, LogIn, PenLine, RotateCcw, Sparkles } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { guestApi } from '../services/api'
 import MessageBubble from '../components/MessageBubble'
 import ChatInput from '../components/ChatInput'
+
+const GUEST_PROMPTS = [
+  { icon: Languages, title: 'Try in Tanglish', text: 'Enakku Spring Boot na enna nu simple ah Tanglish la explain pannu' },
+  { icon: Lightbulb, title: 'Brainstorm an idea', text: 'Give me 3 portfolio project ideas using React and Java' },
+  { icon: Code2, title: 'Write code', text: 'Write a clean Python function to check if a word is a palindrome' },
+  { icon: PenLine, title: 'Draft a message', text: 'Write a short polite message asking for a project deadline update' },
+]
 
 export default function GuestWorkspace() {
   const { exitGuestMode } = useAuth()
@@ -145,6 +152,7 @@ export default function GuestWorkspace() {
             onChange={(event) => setLanguage(event.target.value)}
           >
             <option value="ta-IN">Tamil (ta-IN)</option>
+            <option value="en-IN">Tanglish (en-IN)</option>
             <option value="en-US">English (en-US)</option>
           </select>
           {models.length > 0 && (
@@ -177,7 +185,16 @@ export default function GuestWorkspace() {
             <div className="welcome-copy">
               <div className="auth-icon"><Sparkles size={22} /></div>
               <h1>Try FraudGPT as a guest</h1>
-              <p>Chat temporarily with local AI models. Tamil &amp; English voice read-aloud included.</p>
+              <p>Ask in English, தமிழ், or Tanglish — temporary session, no account required.</p>
+            </div>
+            <div className="suggestion-grid guest-suggestions">
+              {GUEST_PROMPTS.map(({ icon: Icon, title, text }) => (
+                <button className="suggestion-card" key={title} type="button" onClick={() => send(text)} disabled={busy}>
+                  <Icon size={18} />
+                  <strong>{title}</strong>
+                  <span>{text}</span>
+                </button>
+              ))}
             </div>
           </div>
         ) : (

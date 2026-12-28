@@ -15,16 +15,30 @@ function toSpeechText(markdown) {
     .trim()
 }
 
-function findBestVoice(voices, targetLang, preferredName) {
+function findBestVoiceWithFallback(voices, targetLang, preferredName) {
   const prefix = targetLang.slice(0, 2).toLowerCase()
   const exactPreferred = preferredName
     ? voices.find((voice) => voice.name === preferredName
       && voice.lang.toLowerCase().startsWith(prefix))
     : null
-  if (exactPreferred) return exactPreferred
+  if (exactPreferred) return { voice: exactPreferred, fallback: null }
+
   const exactLang = voices.find((voice) => voice.lang.toLowerCase() === targetLang.toLowerCase())
-  if (exactLang) return exactLang
-  return voices.find((voice) => voice.lang.toLowerCase().startsWith(prefix)) || null
+  if (exactLang) return { voice: exactLang, fallback: null }
+
+  const samePrefix = voices.find((voice) => voice.lang.toLowerCase().startsWith(prefix))
+  if (samePrefix) return { voice: samePrefix, fallback: null }
+
+  // Graceful fallback chain when Tamil/requested language voice isn't installed:
+  // Prefer Indian English (en-IN) for Tamil/Tanglish pronunciation, then any English voice.
+  if (prefix === 'ta') {
+    const indianEnglish = voices.find((voice) => voice.lang.toLowerCase() === 'en-in')
+      || voices.find((voice) => voice.lang.toLowerCase().startsWith('en-in'))
+    if (indianEnglish) return { voice: indianEnglish, fallback: 'en-IN' }
+    const anyEnglish = voices.find((voice) => voice.lang.toLowerCase().startsWith('en'))
+    if (anyEnglish) return { voice: anyEnglish, fallback: anyEnglish.lang }
+  }
+  return { voice: null, fallback: 'default' }
 }
 
 export default function MessageBubble({
@@ -62,18 +76,21 @@ export default function MessageBubble({
     if (!text) return
     window.speechSynthesis.cancel()
 
-    const useTamil = TAMIL_SCRIPT_PATTERN.test(text) || language === 'ta-IN'
-    const targetLang = useTamil ? 'ta-IN' : 'en-US'
+    const hasTamilScript = TAMIL_SCRIPT_PATTERN.test(text)
+    const targetLang = hasTamilScript ? 'ta-IN' : (language === 'ta-IN' ? 'ta-IN' : language === 'en-IN' ? 'en-IN' : 'en-US')
 
     const startUtterance = () => {
       const voices = window.speechSynthesis.getVoices()
       const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = targetLang
-      const selected = findBestVoice(voices, targetLang, voiceName)
-      if (selected) {
-        utterance.voice = selected
-      } else if (useTamil) {
-        setSpeechHint('No Tamil (ta-IN) voice installed on this device. On macOS, add a Tamil voice in System Settings → Accessibility → Spoken Content, or try Chrome.')
+      const { voice, fallback } = findBestVoiceWithFallback(voices, targetLang, voiceName)
+      utterance.lang = voice?.lang || targetLang
+      if (voice) utterance.voice = voice
+      if (fallback && targetLang.startsWith('ta')) {
+        setSpeechHint(
+          fallback === 'en-IN'
+            ? 'No Tamil voice installed — using Indian English (en-IN) fallback. Add a Tamil voice in device settings for native pronunciation.'
+            : 'No Tamil voice installed on this device — using fallback voice. On macOS/iOS, add a Tamil voice in Accessibility → Spoken Content, or try Chrome.'
+        )
       }
       utterance.onstart = () => setSpeaking(true)
       utterance.onend = () => setSpeaking(false)
@@ -126,15 +143,17 @@ export default function MessageBubble({
               aria-label="Copy response"
             >
               {copied ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
             </button>
             <button
               className="copy-btn"
               onClick={speaking ? stopSpeaking : speak}
-              title={speaking ? 'Stop speaking' : 'Read response aloud (supports Tamil & English)'}
-              aria-label={speaking ? 'Stop speaking' : 'Read response aloud'}
+              title={speaking ? 'Stop speaking' : 'Read response aloud (Tamil & English with smart fallback)'}
+              aria-label={speaking ? 'Stop speaking' : 'Listen to response'}
               disabled={!speechSupported}
             >
               {speaking ? <Square size={12} fill="currentColor" /> : <Volume2 size={14} />}
+              <span>{speaking ? 'Stop' : 'Listen'}</span>
             </button>
           </div>
         )}

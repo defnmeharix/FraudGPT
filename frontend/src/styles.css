@@ -330,9 +330,9 @@ button { cursor: pointer; color: inherit; }
 .md-code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-size: 12.2px; line-height: 1.6; color: #e4e6ed; }
 .md-code-block code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 
-.message-tools { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
-.copy-btn { padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); display: grid; place-items: center; transition: background .12s, color .12s; }
-.copy-btn:hover { background: var(--panel2); color: var(--text); }
+.message-tools { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.copy-btn { padding: 5px 9px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; transition: background .12s, color .12s, border-color .12s; }
+.copy-btn:hover { background: var(--panel2); border-color: var(--line); color: var(--text); }
 .copy-btn:disabled { opacity: .4; cursor: not-allowed; }
 .typing { display: flex; align-items: center; gap: 5px; margin: 0 0 20px 43px; color: var(--muted); font-size: 11.5px; }
 .typing span { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: bounce 1s infinite; }
@@ -387,6 +387,12 @@ button { cursor: pointer; color: inherit; }
 .voice-btn { color: var(--muted); }
 .voice-btn.listening { color: #e5aaaa; background: #39252a; }
 .voice-btn:disabled { opacity: .35; cursor: not-allowed; }
+.voice-labeled-btn { height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel2); color: var(--soft); font-size: 11.5px; font-weight: 600; transition: background .15s, border-color .15s; }
+.voice-labeled-btn:hover:not(:disabled) { border-color: var(--accent-line); color: var(--text); }
+.voice-labeled-btn.listening { color: #f3c2c6; background: #39252a; border-color: #6b3b42; }
+.voice-labeled-btn:disabled { opacity: .35; cursor: not-allowed; }
+.voice-lang-select { height: 32px; flex-shrink: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); padding: 0 6px; font-size: 11px; max-width: 82px; }
+.voice-lang-select:hover:not(:disabled) { border-color: var(--line-strong); color: var(--text); }
 .voice-error { margin: 6px 0 0; color: #e5aaaa; font-size: 11px; line-height: 1.4; text-align: center; }
 .voice-guide { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 11px 13px; margin-bottom: 8px; border-radius: 12px; background: #1c2e23; border: 1px solid #3c694c; color: #d8f2e0; font-size: 12px; line-height: 1.45; }
 .voice-guide strong { display: block; margin-bottom: 3px; font-size: 12.5px; }
@@ -504,7 +510,14 @@ button { cursor: pointer; color: inherit; }
 .auth-glow { position: absolute; width: 600px; height: 600px; border-radius: 50%; background: rgba(112, 217, 148, .04); filter: blur(50px); pointer-events: none; }
 .auth-card { position: relative; width: min(420px, 100%); padding: 36px 38px 28px; border: 1px solid #30303a; border-radius: 20px; background: rgba(25, 26, 32, .94); box-shadow: 0 24px 100px rgba(0, 0, 0, .5); color: #eeedf3; }
 .auth-brand { display: flex; align-items: center; justify-content: center; gap: 10px; font: 800 20px Manrope, sans-serif; margin-bottom: 28px; }
-.auth-icon { margin: 0 auto 14px; width: 43px; height: 43px; border-radius: 14px; display: grid; place-items: center; background: #203c2c; color: #9be5b2; border: 1px solid #385e46; }
+.auth-about { text-align: center; margin: -10px 0 18px; }
+.auth-about p { margin: 0 0 10px; color: #b7b9c4; font-size: 12px; line-height: 1.5; }
+.auth-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.auth-pills span { padding: 3px 9px; border-radius: 999px; background: #1e2329; border: 1px solid #303740; color: #a9d9b9; font-size: 10.5px; font-weight: 600; }
+.guest-btn-cta { background: #1c2e23; border-color: #3c694c; color: #d8f2e0; font-weight: 700; height: 44px; font-size: 13px; }
+.guest-btn-cta:hover:not(:disabled) { background: #243c2e; border-color: var(--accent); }
+.guest-suggestions { grid-template-columns: repeat(2, 1fr); margin-top: 20px; width: 100%; }
+.auth-icon { margin: 0 auto 10px; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: #203c2c; color: #9be5b2; border: 1px solid #385e46; }
 .auth-card h1 { text-align: center; font: 700 25px Manrope, sans-serif; letter-spacing: -.8px; margin: 0 0 8px; }
 .auth-sub { text-align: center; color: #8d8e99; font-size: 12px; margin: 0 0 24px; }
 .auth-card form { display: flex; flex-direction: column; gap: 14px; }
@@ -620,4 +633,7 @@ button { cursor: pointer; color: inherit; }
   .voice-test-btn { height: 40px; justify-content: center; font-size: 13px; }
   .voice-guide-actions { width: 100%; }
   .voice-guide-cancel, .voice-guide-allow { flex: 1; height: 40px; }
+  .voice-labeled-btn { height: 36px; padding: 0 8px; font-size: 11px; }
+  .voice-lang-select { height: 36px; font-size: 16px; max-width: 92px; }
+  .guest-suggestions { grid-template-columns: 1fr; }
 }
