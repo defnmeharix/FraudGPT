@@ -20,3 +20,6 @@ Use your private FraudGPT AI assistant directly in Chrome's **Side Panel** along
 3. Copy the **32-letter Extension ID** shown on the extension card and add `chrome-extension://<your-extension-id>` to `FRAUDGPT_CORS_ALLOWED_ORIGINS` (comma-separated with your Tailscale origin), then restart the backend.
 
 Pin the **FraudGPT by Meharish** icon in Chrome's toolbar to open the Side Panel anytime.
+
+## Self-Hosting Note (Open-Source Users)
+To point this extension at your own local instance instead of the demo host, replace the server URL in `manifest.json` (`host_permissions`), `sidepanel.html` (`open-full` link), and `sidepanel.js` (`API_BASE`) with your own URL (e.g., `http://localhost:8080` or your HTTPS domain), then add `chrome-extension://<your-extension-id>` to `FRAUDGPT_CORS_ALLOWED_ORIGINS`.

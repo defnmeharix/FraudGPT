@@ -1,107 +1,144 @@
-# FraudGPT by Meharish
+# LocalMind
 
-**Live App (works on mobile & desktop, no install needed):** https://meharishs-macbook-pro.taild70b84.ts.net/#/login
+**Your private AI assistant. Your computer. Zero cloud. Free forever.**
 
-React + Vite frontend + Spring Boot + PostgreSQL + local Ollama backend for the FraudGPT workspace.
+> *Open-source release of the FraudGPT PoC by Mohamed Meharish J — licensed under the [MIT License](LICENSE).*
 
-## Requirements
-- Node.js 18+
-- Java/Spring Boot backend (planned API contract below)
-- Ollama running locally on the machine that hosts the backend
+LocalMind is a self-hosted, full-stack AI chat and workspace interface powered by **[Ollama](https://ollama.com)**. Run open-weight AI models directly on your own laptop or desktop with private user accounts, saved chat history in your own local PostgreSQL database, drag-and-drop document/ZIP analysis, Tamil/Tanglish & English voice, safe web search tools, temporary Guest Mode, and a Chrome Side Panel extension.
 
-## Run
+---
+
+## Privacy First — 100% Yours
+
+When you run LocalMind locally:
+
+- **No cloud AI servers:** Your prompts, answers, code, and uploaded files are processed **strictly on your own hardware** via Ollama — never sent to OpenAI, NVIDIA, Meta, Anthropic, or any third-party inference API.
+- **No subscriptions or usage caps:** Completely free after downloading a model.
+- **Local database storage:** Accounts, conversations, projects, and document metadata live inside **your own PostgreSQL 17 database** on `127.0.0.1:5432` (never shared externally).
+- **Private document storage:** Uploaded files are saved under `~/.fraudgpt/documents/user-<id>/` with owner-only permissions (`0700`/`0600`), and secrets inside ZIP files (`.env`, `*.pem`, `*.key`, etc.) are automatically skipped.
+- **Guest Mode option:** Try chatting instantly with **no account** — guest chats stay strictly in browser memory and disappear when the tab closes.
+- **Security built in:** BCrypt passwords, `HttpOnly` + `SameSite=Strict` JWT cookies with token-version revocation, XOR-masked CSRF protection, rate limiting, per-user query isolation, and SSRF-hardened web agent tools.
+
+> **One transparent caveat:** Optional browser *voice recognition* (`SpeechRecognition`) uses your browser vendor's speech engine if you click **Speak**. If you want 100% offline-only use, type your prompts instead of using browser dictation.
+
+---
+
+## Hardware & Ollama Model Requirements
+
+`setup.sh` / `setup.ps1` automatically detects your RAM and recommends a compatible model — or you can pick any model supported by [Ollama](https://ollama.com/library):
+
+| System RAM | Recommended Model | Download Size | Free Disk Needed | What It's Best For |
+|---|---|---|---|---|
+| **4 GB** | `qwen2.5:0.5b` *(or `qwen2.5-coder:1.5b`)* | ~0.4–1 GB | 5 GB | Lightweight Q&A, basic summaries, ultra-low-RAM laptops |
+| **8 GB** | `qwen2.5:3b` *(or `llama3.2:3b`)* | ~2.0 GB | 8 GB | Fast everyday chat, emails, notes, light coding |
+| **16 GB** | `qwen3.5:4b` + optional `qwen2.5-coder:7b` | ~3–5 GB | 15 GB | Best balance: reasoning, coding, Tamil/English/Tanglish |
+| **32 GB** | `qwen2.5:14b` *(or `qwen2.5-coder:14b`)* | ~9 GB | 25 GB | Strong coding, long document analysis, complex tasks |
+| **64 GB+** | `qwen2.5:32b` *(or larger quantized models)* | ~20 GB+ | 50 GB+ | High-capability local reasoning & multi-file code review |
+
+*Tip: GPU / Apple Silicon (M1–M4) runs models dramatically faster than CPU-only systems, though Intel/AMD CPUs still work fine for smaller models (0.5B–7B).*
+
+---
+
+## Quick Start (One-Command Local Setup)
+
+### Prerequisites
+- **Java 21** — https://adoptium.net/
+- **Node.js 18+** (includes `npm`) — https://nodejs.org/
+- **Docker Desktop** *(recommended — automatically runs your local PostgreSQL 17 database)* — https://www.docker.com/
+  - *No Docker?* You can install PostgreSQL 17 natively and create database `fraudgpt` with user `fraudgpt_app` matching `DB_PASSWORD` in `.env`.
+
+### macOS & Linux
 ```bash
-npm install
-cp .env.example .env
-npm run dev
+git clone https://github.com/defnmeharix/FraudGPT.git
+cd FraudGPT
+chmod +x setup.sh start.sh
+./setup.sh
 ```
-Open http://localhost:5173.
+Once setup completes, start LocalMind anytime with:
+```bash
+./start.sh
+```
+Open **http://localhost:8080** in your browser!
 
-## Environment
-`VITE_API_BASE_URL` defaults to `http://localhost:8080/api`.
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/defnmeharix/FraudGPT.git
+cd FraudGPT
+.\setup.ps1
+```
+Start LocalMind anytime with:
+```powershell
+.\start.ps1
+```
+Open **http://localhost:8080** in your browser!
 
-## Backend API contract used by this UI
-The frontend is wired for these REST routes. They are integration assumptions, not proof that the backend routes already exist.
+---
 
-| Method | Route | Expected purpose |
-|---|---|---|
-| GET | `/auth/me` | Return current user |
-| POST | `/auth/login` | `{ email, password }` |
-| POST | `/auth/register` | `{ name, email, password }` |
-| POST | `/auth/logout` | End session |
-| GET/POST | `/chats` | List/create chats |
-| GET/DELETE | `/chats/:id` | Load/delete chat |
-| POST | `/chats/:id/messages` | `{ content, model }`; return `messages`, `message`, or `reply` |
-| GET/POST | `/projects` | List/create projects |
-| DELETE | `/projects/:id` | Delete project |
-| GET | `/models` | Optional list of available model names |
+## What `./setup.sh` / `.\setup.ps1` Does Automatically
+1. Detects your **system RAM** and suggests the right Ollama model (you can press Enter or type any other Ollama model).
+2. Installs **Ollama** if it isn't already installed (with your confirmation).
+3. Downloads your chosen model locally.
+4. Generates a fresh `.env` file with unique random `DB_PASSWORD` and `FRAUDGPT_JWT_SECRET` (`chmod 600 .env`, ignored by Git).
+5. Starts your local **PostgreSQL 17** database via `docker-compose.yml` (persistent volume `localmind_pgdata` bound strictly to `127.0.0.1:5432`).
+6. Builds the **React + Vite frontend** and **Spring Boot backend** so everything runs together from a single local URL (`http://localhost:8080`).
 
-Suggested chat response:
-```json
-{
-  "chat": { "id": 1, "title": "New chat" },
-  "messages": [
-    { "id": 1, "role": "user", "content": "Hello" },
-    { "id": 2, "role": "assistant", "content": "Hi!" }
-  ]
-}
+---
+
+## Features
+- **Local chat & streaming:** Real-time SSE streaming with a **Stop** button so you can interrupt and ask follow-ups instantly.
+- **Persistent local history:** Register your own local account to save chats, organize them into **Projects**, and switch models per chat (all stored in your local PostgreSQL DB).
+- **Try now — no account:** Temporary Guest Mode with zero database writes (chats vanish when the tab closes).
+- **Drag-and-drop files & ZIPs (up to 50 MB):** PDF, DOCX (including safe XML fallback for large media-heavy docs), TXT, MD, CSV, JSON, XML, HTML, YAML, code files, and in-memory ZIP extraction (automatically skips `.env`, `*.pem`, `*.key`, `node_modules/`, and `.git/`).
+- **Tamil, Tanglish & English voice:** One-tap `தமிழ் (ta-IN)` / `Tanglish (en-IN)` / `EN-US` voice recognition with first-use mic permission guide, labeled **Speak / Copy / Listen** controls, and smart TTS fallback.
+- **Agent Mode (opt-in, approval required):** Every tool is disabled by default per user and pauses for explicit **Approve** before executing. Includes SSRF-safe read-only `web.search` and `web.read_page` tools (local host tools are disabled in `prod` profile).
+- **Chrome Side Panel extension (`chrome-extension/`):** Manifest V3 side panel with one-tap *Summarize page*, *Key points*, *Explain in Tamil*, and right-click text explanations. See [chrome-extension/README.md](chrome-extension/README.md).
+- **Mobile-ready UI:** Dynamic viewport (`100dvh`), safe-area insets, no iOS auto-zoom, responsive drawer & bottom-sheet Settings.
+
+---
+
+## Customize or "Train" Your Own AI
+
+You don't need an expensive GPU cluster to tailor LocalMind to your workflow:
+
+1. **Edit system instructions:** Customize [`backend/src/main/resources/ai/system-prompt.txt`](backend/src/main/resources/ai/system-prompt.txt) to give your AI a role, tone, or rules.
+2. **Add your own knowledge (RAG):** Drop SOPs, PDFs, notes, codebases, or ZIPs directly into a chat/project — no retraining needed.
+3. **Create a custom Ollama `Modelfile`:** Bake your own system prompt and parameters straight into a custom local model:
+   ```dockerfile
+   FROM qwen3.5:4b
+   SYSTEM "You are my personal coding and study tutor. Keep answers concise."
+   ```
+   ```bash
+   ollama create my-assistant -f Modelfile
+   ```
+   Your new `my-assistant` model immediately appears in LocalMind's model dropdown!
+4. **Full fine-tuning (advanced):** Power users with GPUs can fine-tune open weights (e.g., Unsloth / LoRA), convert to GGUF, import into Ollama with `ollama create`, and select it directly inside LocalMind.
+
+---
+
+## Managing Your Local Data
+- **Where chats live:** Inside the Docker volume `localmind_pgdata` (or your native PostgreSQL `fraudgpt` database).
+- **Where uploaded files live:** `~/.fraudgpt/documents/user-<id>/`.
+- **Stop PostgreSQL:** `docker compose down` *(keeps your saved chats)*.
+- **Reset all local chats (destructive):** `docker compose down -v`.
+
+---
+
+## Repository Structure
+```text
+.
+├── backend/              # Java 21 + Spring Boot 4.2.0 API, Security, Ollama & Agent tools
+├── frontend/             # React + Vite mobile-friendly UI
+├── chrome-extension/     # Manifest V3 Chrome Side Panel extension
+├── docker-compose.yml    # Local PostgreSQL 17 container (127.0.0.1:5432)
+├── setup.sh / setup.ps1  # Auto-RAM installer (Ollama + model + .env + DB + build)
+├── start.sh / start.ps1  # Daily 1-command launcher (http://localhost:8080)
+├── CONTRIBUTING.md
+└── LICENSE               # MIT
 ```
 
-## Ollama integration
-Keep Ollama behind the Spring Boot backend. The browser should call your backend; the backend should validate the selected model and send generation requests to the local Ollama service. The UI defaults to:
-- `qwen3.5:4b`
-- `qwen2.5-coder:1.5b`
-- `qwen2.5-coder:7b`
+> **Note for developers:** For backward compatibility with existing setups and databases, internal Java packages and the default database/secret env variable names currently retain their original `fraudgpt` identifiers. See [`backend/.env.example`](backend/.env.example) for all configuration options.
 
-The model list can be returned by `GET /models`. Do not expose Ollama or database credentials in frontend environment variables.
+---
 
-## Local Agent Mode (C1)
-Agent Mode uses the selected conversation model, or the configured default model, through the backend's Ollama connection. It creates a bounded, structured plan and stores task status and events in PostgreSQL. Planning is asynchronous and can be polled; tasks can be cancelled. Plans never execute automatically: tool steps require a separate user approval.
-
-Authenticated routes:
-- `POST /api/agent/tasks` with `{ "objective": "...", "conversationId": 1 }` (the conversation ID is optional).
-- `GET /api/agent/tasks` to list the user's tasks.
-- `GET /api/agent/tasks/{taskId}` to retrieve status, plan, and event history.
-- `POST /api/agent/tasks/{taskId}/cancel` to cancel pending planning or an active tool step.
-- `POST /api/agent/tasks/{taskId}/steps/{stepIndex}/execute` to approve and execute one pending tool step.
-
-## Tool registry and permissions (C2)
-Tools are registered as backend `AgentTool` implementations and default to disabled for every user. Settings lists registered tools and grants/revokes access with `GET /api/agent/tools` and `PUT /api/agent/tools/{toolName}/permission` using `{ "enabled": true }`. Tool execution is bounded by time and argument/result size, and every plan step waits for an explicit approval. The `ableton.compose_midi` tool validates a short composition, writes a Standard MIDI File under `~/Music/FraudGPT`, and opens it in an installed Ableton Live app on macOS. It does not execute shell commands or access arbitrary files. Enabling this tool does not authorize actions without the per-step approval.
-
-## Local tools and workflows (C3-C6)
-The local tools below are registered but disabled by default. Enable them individually in Settings; every planned tool step must be explicitly approved. The workflow runner allows only one in-flight step and blocks later tool steps until earlier tool steps complete.
-
-- `filesystem.workspace` lists, reads, and creates text files directly inside `~/Documents/FraudGPT`. It does not traverse subdirectories or overwrite existing files; reads and writes are limited to 8 KiB.
-- `terminal.run_allowlisted` supports only `list_files` and `git_status` in that workspace. It does not accept shell text, arbitrary arguments, scripts, or network commands.
-- `desktop.open_app` opens only Ableton Live 12 Suite, Calculator, Safari, or TextEdit on macOS.
-- `browser.open_url` opens a non-local HTTPS hostname in Safari. It cannot read pages, click controls, enter credentials, or submit forms.
-
-These are constrained local integrations, not unrestricted computer control or an autonomous terminal. A later Windows/Linux runtime will need separate platform-specific tools.
-
-## Dedicated execution sandbox (C7)
-`terminal.run_allowlisted` runs inside a local Docker container using the image built from `backend/sandbox/Dockerfile`. Build it from the repository root with `docker build --pull -t fraudgpt-agent-sandbox:1 -f backend/sandbox/Dockerfile backend/sandbox`. Tool execution uses `--pull=never`, requires a local Unix-socket Docker context, and fails closed when Docker or the image is unavailable. The container runs as an unprivileged user with a read-only root filesystem, no network, no Linux capabilities, no-new-privileges, bounded memory/CPU/process count, a read-only workspace mount, and a small no-exec `/tmp`.
-
-The Docker daemon is a privileged host service; only run the backend with a Docker context you trust. This sandbox currently isolates terminal commands, not native macOS app/browser launches. Those remain fixed, per-action-approved host integrations; this local C7 implementation is not a multi-tenant production isolation boundary.
-
-## Voice interaction (Phase F)
-The frontend uses the browser's SpeechRecognition API for dictation when available; the browser may send audio to its speech service. Recognition language follows the browser language. In Agent Mode, recognized speech is submitted as a planning task when recognition ends. In Chat Mode, it is placed in the composer for review before sending. Voice commands support switching modes, starting a new chat, stopping listening, and cancelling an active agent plan. Assistant messages can be read aloud through the device/browser speech synthesizer; available voices and their processing vary by platform.
-
-FraudGPT supports `ta-IN` Tamil voice recognition and `ta-IN` Tamil text-to-speech through the browser APIs. The selected voice language and optional browser voice name are persisted in user settings. Hands-free Agent Mode keeps recognition active and submits final Tamil/English dictation as a planning objective. Browser recognition and remote speech-service availability vary by platform; audio and generated voice processing may be handled by the browser provider. Automatic spoken responses can be enabled from Settings.
-
-## Settings and personalisation (Phase E)
-Authenticated users can persist their display name, default Ollama model, dark/light theme, voice language, preferred browser voice, hands-free Agent Mode, automatic response speech, and account password in Settings. The runtime status panel reports local Ollama, Docker, and sandbox-image availability. Agent tool grants remain separate per-user approvals and are listed alongside personalisation settings.
-
-On startup, `UserPreferencesSchemaMigration` idempotently adds preference columns, backfills existing users, and only then applies non-null defaults. This supports databases that predate Phase E without requiring destructive schema recreation.
-
-## Storage and security notes
-- PostgreSQL remains the source of truth for users, projects, chats, and messages.
-- Backend secrets belong in the ignored root `.env` file; see [`backend/.env.example`](backend/.env.example). Never commit `.env` or expose these values as `VITE_` variables.
-- Authentication uses a `Secure`/`HttpOnly`/`SameSite=Strict` JWT cookie with a CSRF token for unsafe methods. Local development uses a non-Secure cookie on localhost; production requires HTTPS and a same-site frontend/API deployment.
-- Set `FRAUDGPT_CORS_ALLOWED_ORIGINS` to exact frontend origins. Wildcards, paths, and credentials in origins are rejected; credentialed CORS is restricted to that allowlist.
-- Start production with `SPRING_PROFILES_ACTIVE=prod`. It requires `DATABASE_URL`, `DB_USERNAME`, `DB_PASSWORD`, `FRAUDGPT_JWT_SECRET`, and `FRAUDGPT_CORS_ALLOWED_ORIGINS`, disables Hibernate schema mutation, and disables all local agent tools until a per-user isolated runtime is deployed. Ensure the database schema is provisioned before startup.
-- Project selection currently provides a clear UI placeholder; project-specific chat filtering needs a project-chat API route before it can be wired fully.
-
-## Document intelligence (Phase D)
-Authenticated users can upload PDF, DOCX, and TXT files and attach them to a conversation. The backend validates file size and format signatures, extracts bounded text locally, stores original files outside the source tree under `~/.fraudgpt/documents/user-<id>/`, and exposes metadata, previews, downloads, and deletion through `/api/documents`. Files are owner-restricted and documents are removed when their conversation is deleted.
-
-For chat and Agent planning requests, extracted document text is added as document context. Document text is treated as untrusted content and is explicitly prevented from changing system instructions. PDF extraction uses Apache PDFBox, DOCX extraction uses Apache POI, and plain text is size/bind-limited before storage and context inclusion. Maximum upload size is 10 MB and extracted context is capped at 200,000 characters per file.
+## License
+Released under the [MIT License](LICENSE). Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
