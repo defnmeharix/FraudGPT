@@ -5,6 +5,13 @@ Write-Host "==========================================" -ForegroundColor Green
 Write-Host "  LocalMind — Private Local AI Setup"
 Write-Host "  100% local. Zero cloud. Free forever."
 Write-Host "==========================================" -ForegroundColor Green
+Write-Host ""
+Write-Host "PRIVACY & LOCAL EXECUTION GUARANTEE:" -ForegroundColor Cyan
+Write-Host "  - We do NOT connect to OpenAI, NVIDIA, Meta, or any cloud AI server."
+Write-Host "  - The entire AI model is downloaded directly onto YOUR computer."
+Write-Host "  - All prompts, replies, files, and saved chats stay 100% local."
+Write-Host "  - You can pick ANY Ollama model that fits your system's RAM."
+Write-Host ""
 
 # 1. Detect System RAM
 $ramBytes = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
@@ -23,13 +30,17 @@ if ($ramGB -le 5) {
 } elseif ($ramGB -le 48) {
     $defaultModel = "qwen2.5:14b"
     $tier = "32 GB tier — strong coding, long documents & complex tasks"
-} else {
+} elseif ($ramGB -le 96) {
     $defaultModel = "qwen2.5:32b"
     $tier = "64 GB+ tier — high-capability local reasoning"
+} else {
+    $defaultModel = "llama3.3:70b"
+    $tier = "125 GB+ tier — largest flagship open-weight local models"
 }
 
 Write-Host "Recommended:  $defaultModel ($tier)"
-$userModel = Read-Host "Use model [$defaultModel]? (Press Enter to accept or type another Ollama model)"
+Write-Host "Browse all models anytime at: https://ollama.com/library"
+$userModel = Read-Host "Use model [$defaultModel]? (Press Enter to accept or type any Ollama model)"
 $model = if ([string]::IsNullOrWhiteSpace($userModel)) { $defaultModel } else { $userModel.Trim() }
 
 # 2. Check prerequisites
@@ -53,7 +64,8 @@ if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
 
 # 4. Pull model
 if (Get-Command ollama -ErrorAction SilentlyContinue) {
-    Write-Host "Pulling model: $model..."
+    Write-Host "Downloading full AI model '$model' directly onto YOUR machine..." -ForegroundColor Cyan
+    Write-Host "(No cloud API is used — once downloaded, it runs completely offline from your hardware.)"
     ollama pull $model
 }
 

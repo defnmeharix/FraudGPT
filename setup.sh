@@ -14,6 +14,12 @@ echo "  LocalMind — Private Local AI Setup"
 echo "  100% local. Zero cloud. Free forever."
 echo "=========================================="
 echo ""
+echo "PRIVACY & LOCAL EXECUTION GUARANTEE:"
+echo "  - We do NOT connect to OpenAI, NVIDIA, Meta, or any cloud AI server."
+echo "  - The entire AI model is downloaded directly onto YOUR computer."
+echo "  - All prompts, replies, files, and saved chats stay 100% local."
+echo "  - You can pick ANY Ollama model that fits your system's RAM."
+echo ""
 
 # 1. Detect System RAM (in GB)
 OS_NAME="$(uname -s)"
@@ -43,14 +49,18 @@ elif [ "$RAM_GB" -le 20 ]; then
 elif [ "$RAM_GB" -le 48 ]; then
   DEFAULT_MODEL="qwen2.5:14b"
   TIER_NOTE="32 GB tier — strong coding, long documents & complex tasks"
-else
+elif [ "$RAM_GB" -le 96 ]; then
   DEFAULT_MODEL="qwen2.5:32b"
   TIER_NOTE="64 GB+ tier — high-capability local reasoning"
+else
+  DEFAULT_MODEL="llama3.3:70b"
+  TIER_NOTE="125 GB+ tier — largest flagship open-weight local models"
 fi
 
 echo "Recommended:  $DEFAULT_MODEL ($TIER_NOTE)"
+echo "Browse all models anytime at: https://ollama.com/library"
 echo ""
-read -r -p "Use model [$DEFAULT_MODEL]? (Press Enter to accept or type another Ollama model): " USER_MODEL
+read -r -p "Use model [$DEFAULT_MODEL]? (Press Enter to accept or type any Ollama model): " USER_MODEL
 MODEL="${USER_MODEL:-$DEFAULT_MODEL}"
 
 # 3. Check required tools
@@ -97,7 +107,8 @@ if command -v ollama >/dev/null 2>&1; then
     nohup ollama serve >/tmp/localmind-ollama.log 2>&1 &
     sleep 3
   fi
-  echo "Pulling model: $MODEL (this may take a few minutes on first download)..."
+  echo "Downloading full AI model '$MODEL' directly onto YOUR machine..."
+  echo "(No cloud API is used — once downloaded, it runs completely offline from your hardware.)"
   ollama pull "$MODEL"
 fi
 

@@ -33,7 +33,8 @@ When you run LocalMind locally:
 | **8 GB** | `qwen2.5:3b` *(or `llama3.2:3b`)* | ~2.0 GB | 8 GB | Fast everyday chat, emails, notes, light coding |
 | **16 GB** | `qwen3.5:4b` + optional `qwen2.5-coder:7b` | ~3–5 GB | 15 GB | Best balance: reasoning, coding, Tamil/English/Tanglish |
 | **32 GB** | `qwen2.5:14b` *(or `qwen2.5-coder:14b`)* | ~9 GB | 25 GB | Strong coding, long document analysis, complex tasks |
-| **64 GB+** | `qwen2.5:32b` *(or larger quantized models)* | ~20 GB+ | 50 GB+ | High-capability local reasoning & multi-file code review |
+| **64 GB** | `qwen2.5:32b` | ~20 GB | 50 GB | High-capability local reasoning & multi-file code review |
+| **125 GB+** | `llama3.3:70b` *(or any flagship model on Ollama)* | ~43 GB+ | 80 GB+ | Near-cloud-grade flagship open-weight models running 100% locally |
 
 *Tip: GPU / Apple Silicon (M1–M4) runs models dramatically faster than CPU-only systems, though Intel/AMD CPUs still work fine for smaller models (0.5B–7B).*
 
