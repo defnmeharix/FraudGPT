@@ -133,6 +133,7 @@ async function streamSsePost(path, payload, { onToken, onDone, signal } = {}) {
   let currentEvent = 'message'
   let dataLines = []
   let completedMessage = null
+  let receivedDone = false
 
   const dispatch = () => {
     if (!dataLines.length) {
@@ -143,6 +144,7 @@ async function streamSsePost(path, payload, { onToken, onDone, signal } = {}) {
     if (currentEvent === 'token') {
       onToken?.(data)
     } else if (currentEvent === 'done') {
+      receivedDone = true
       try {
         completedMessage = JSON.parse(data)
       } catch {
@@ -182,6 +184,9 @@ async function streamSsePost(path, payload, { onToken, onDone, signal } = {}) {
         else if (line.startsWith('data:')) dataLines.push(line.slice(5).replace(/^ /, ''))
       }
       dispatch()
+    }
+    if (!receivedDone && !signal?.aborted) {
+      throw new Error('The response stream ended before finishing. The model may have timed out — try again or switch to a faster model like qwen3.5:4b.')
     }
   } catch (error) {
     await reader.cancel().catch(() => {})

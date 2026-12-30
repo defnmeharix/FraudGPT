@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConversationServiceTests {
@@ -44,5 +45,22 @@ class ConversationServiceTests {
                 "Can you write a detailed step-by-step guide explaining how Docker containers isolate processes and filesystems on Linux");
         assertTrue(longTitle.endsWith("…"));
         assertTrue(longTitle.length() <= 57);
+    }
+
+    @Test
+    void formatsInterruptedResponsesForTimeoutAndStop() {
+        String timedOutPartial = ConversationService.formatInterruptedResponse("Hello world", true);
+        assertTrue(timedOutPartial.startsWith("Hello world"));
+        assertTrue(timedOutPartial.contains("timed out"));
+
+        String timedOutEmpty = ConversationService.formatInterruptedResponse("", true);
+        assertTrue(timedOutEmpty.contains("timed out"));
+        assertTrue(timedOutEmpty.contains("qwen3.5:4b"));
+
+        String stoppedPartial = ConversationService.formatInterruptedResponse("Partial answer", false);
+        assertTrue(stoppedPartial.startsWith("Partial answer"));
+        assertTrue(stoppedPartial.contains("stopped"));
+
+        assertNull(ConversationService.formatInterruptedResponse("   ", false));
     }
 }

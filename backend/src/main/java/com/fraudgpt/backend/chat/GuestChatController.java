@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @RestController
 @RequestMapping("/api/guest")
@@ -84,29 +85,71 @@ public class GuestChatController {
         }
 
         final String selectedModel = model;
-        SseEmitter emitter = new SseEmitter(180_000L);
+        SseEmitter emitter = new SseEmitter(300_000L);
+        Object emitterLock = new Object();
+        AtomicBoolean emitterClosed = new AtomicBoolean(false);
+
+        emitter.onCompletion(() -> emitterClosed.set(true));
+        emitter.onError(error -> emitterClosed.set(true));
+        emitter.onTimeout(() -> {
+            log.warn("Guest SSE stream timed out for model {}", selectedModel);
+            synchronized (emitterLock) {
+                if (emitterClosed.compareAndSet(false, true)) {
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("error")
+                                .data("Response timed out. Try a faster model like qwen3.5:4b."));
+                    } catch (Exception ignored) {
+                        // Response already closed
+                    }
+                    try {
+                        emitter.complete();
+                    } catch (Exception ignored) {
+                        // Already completed
+                    }
+                }
+            }
+        });
 
         CompletableFuture.runAsync(() -> {
             try {
                 ollamaService.streamResponse(history, selectedModel, token -> {
-                    try {
-                        emitter.send(SseEmitter.event().name("token").data(token));
-                    } catch (IOException exception) {
-                        throw new RuntimeException(exception);
+                    synchronized (emitterLock) {
+                        if (emitterClosed.get()) {
+                            throw new IllegalStateException("Guest SSE stream closed");
+                        }
+                        try {
+                            emitter.send(SseEmitter.event().name("token").data(token));
+                        } catch (IOException | IllegalStateException exception) {
+                            emitterClosed.set(true);
+                            throw new RuntimeException(exception);
+                        }
                     }
                 });
-                emitter.send(SseEmitter.event().name("done").data("{}"));
-                emitter.complete();
+                synchronized (emitterLock) {
+                    if (emitterClosed.compareAndSet(false, true)) {
+                        emitter.send(SseEmitter.event().name("done").data("{}"));
+                        emitter.complete();
+                    }
+                }
             } catch (Exception exception) {
                 log.warn("Guest streaming ended: {}", exception.getMessage());
-                try {
-                    emitter.send(SseEmitter.event()
-                            .name("error")
-                            .data("AI generation stopped or failed. Please try again."));
-                } catch (IOException ignored) {
-                    // Client disconnected or stopped the response
+                synchronized (emitterLock) {
+                    if (emitterClosed.compareAndSet(false, true)) {
+                        try {
+                            emitter.send(SseEmitter.event()
+                                    .name("error")
+                                    .data("AI generation stopped or failed. Please try again."));
+                        } catch (Exception ignored) {
+                            // Client disconnected or stopped the response
+                        }
+                        try {
+                            emitter.complete();
+                        } catch (Exception ignored) {
+                            // Already completed
+                        }
+                    }
                 }
-                emitter.completeWithError(exception);
             }
         });
 

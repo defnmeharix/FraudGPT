@@ -3,13 +3,17 @@ package com.fraudgpt.backend;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class GlobalExceptionHandlerTests {
 
@@ -52,8 +56,27 @@ class GlobalExceptionHandlerTests {
         assertFalse(conflict.getBody().get("message").contains("users_email_key"));
 
         ResponseEntity<Map<String, String>> unexpected = handler.handleUnexpected(
-                new RuntimeException("secret SQL connection failure"));
+                new RuntimeException("secret SQL connection failure"),
+                new MockHttpServletResponse());
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, unexpected.getStatusCode());
         assertFalse(unexpected.getBody().get("message").contains("secret"));
+    }
+
+    @Test
+    void skipsJsonBodyForSseAndCommittedResponsesOnTimeoutOrError() {
+        MockHttpServletResponse sseResponse = new MockHttpServletResponse();
+        sseResponse.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+        assertNull(handler.handleAsyncTimeout(new AsyncRequestTimeoutException(), sseResponse));
+        assertNull(handler.handleUnexpected(new RuntimeException("boom"), sseResponse));
+
+        MockHttpServletResponse committed = new MockHttpServletResponse();
+        committed.setCommitted(true);
+        assertNull(handler.handleAsyncTimeout(new AsyncRequestTimeoutException(), committed));
+
+        MockHttpServletResponse jsonResponse = new MockHttpServletResponse();
+        jsonResponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        ResponseEntity<Map<String, String>> timeout =
+                handler.handleAsyncTimeout(new AsyncRequestTimeoutException(), jsonResponse);
+        assertEquals(HttpStatus.REQUEST_TIMEOUT, timeout.getStatusCode());
     }
 }

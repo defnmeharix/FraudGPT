@@ -1,15 +1,18 @@
 package com.fraudgpt.backend;
 
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
@@ -96,10 +99,40 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", status.getReasonPhrase(), "message", message));
     }
 
+    @ExceptionHandler(AsyncRequestTimeoutException.class)
+    public ResponseEntity<Map<String, String>> handleAsyncTimeout(
+            AsyncRequestTimeoutException exception,
+            HttpServletResponse response) {
+        log.warn("Async request timed out");
+        if (isSseOrCommitted(response)) {
+            return null;
+        }
+        return ResponseEntity.status(HttpStatus.REQUEST_TIMEOUT)
+                .body(Map.of("error", "Request Timeout", "message", "The request timed out before completing"));
+    }
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Map<String, String>> handleUnexpected(Exception exception) {
+    public ResponseEntity<Map<String, String>> handleUnexpected(
+            Exception exception,
+            HttpServletResponse response) {
+        if (isSseOrCommitted(response)) {
+            log.warn("Unhandled exception on committed or SSE response: {}", exception.toString());
+            return null;
+        }
         log.error("Unhandled exception", exception);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(Map.of("error", "Internal Server Error", "message", "An unexpected error occurred"));
+    }
+
+    private boolean isSseOrCommitted(HttpServletResponse response) {
+        if (response == null) {
+            return false;
+        }
+        if (response.isCommitted()) {
+            return true;
+        }
+        String contentType = response.getContentType();
+        return contentType != null && contentType.toLowerCase(Locale.ROOT)
+                .startsWith(MediaType.TEXT_EVENT_STREAM_VALUE);
     }
 }

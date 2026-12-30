@@ -17,12 +17,33 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Service
 public class ConversationService {
 
-        private static final Logger log =
-        LoggerFactory.getLogger(ConversationService.class);
+    static final long STREAM_TIMEOUT_MILLIS = 900_000L;
+    private static final long KEEPALIVE_INTERVAL_SECONDS = 15L;
+    private static final String TIMEOUT_PARTIAL_SUFFIX =
+            "\n\n_[Response timed out before completion. For faster replies on this Mac, try a smaller model such as qwen3.5:4b.]_";
+    private static final String TIMEOUT_EMPTY_MESSAGE =
+            "_[Response timed out before the model produced any text. Try again or switch to a faster model such as qwen3.5:4b.]_";
+    private static final String STOPPED_PARTIAL_SUFFIX =
+            "\n\n_[Response stopped before completion.]_";
+
+    private static final ScheduledExecutorService KEEPALIVE_EXECUTOR =
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "sse-keepalive");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    private static final Logger log =
+            LoggerFactory.getLogger(ConversationService.class);
 
     private final ConversationRepository conversationRepository;
     private final UserRepository userRepository;
@@ -208,7 +229,51 @@ public class ConversationService {
         Long userId = user.getId();
         String selectedModel = modelFor(conversation);
 
-        SseEmitter emitter = new SseEmitter(300000L);
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MILLIS);
+        Object emitterLock = new Object();
+        AtomicBoolean emitterClosed = new AtomicBoolean(false);
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        AtomicBoolean saved = new AtomicBoolean(false);
+
+        emitter.onCompletion(() -> emitterClosed.set(true));
+        emitter.onError(error -> emitterClosed.set(true));
+        emitter.onTimeout(() -> {
+            timedOut.set(true);
+            log.warn("SSE stream timed out after {} ms for conversation {} (model={})",
+                    STREAM_TIMEOUT_MILLIS, conversationId, selectedModel);
+            synchronized (emitterLock) {
+                if (emitterClosed.compareAndSet(false, true)) {
+                    try {
+                        emitter.send(SseEmitter.event()
+                                .name("error")
+                                .data("Response timed out before finishing. Partial output has been saved — try again or switch to a faster model like qwen3.5:4b."));
+                    } catch (Exception ignored) {
+                        // Response may already be closed
+                    }
+                    try {
+                        emitter.complete();
+                    } catch (Exception ignored) {
+                        // Already completed by container
+                    }
+                }
+            }
+        });
+
+        ScheduledFuture<?> keepAliveFuture = KEEPALIVE_EXECUTOR.scheduleAtFixedRate(() -> {
+            if (emitterClosed.get()) {
+                return;
+            }
+            synchronized (emitterLock) {
+                if (emitterClosed.get()) {
+                    return;
+                }
+                try {
+                    emitter.send(SseEmitter.event().comment("keep-alive"));
+                } catch (Exception exception) {
+                    emitterClosed.set(true);
+                }
+            }
+        }, KEEPALIVE_INTERVAL_SECONDS, KEEPALIVE_INTERVAL_SECONDS, TimeUnit.SECONDS);
 
         // Generate the response asynchronously
         CompletableFuture.runAsync(() -> {
@@ -218,83 +283,176 @@ public class ConversationService {
             try {
 
                 ollamaService.streamResponse(history, selectedModel, token -> {
+                    if (emitterClosed.get()) {
+                        throw new StreamCancelledException();
+                    }
 
                     completeResponse.append(token);
 
-                    try {
-                        if (completeResponse.length() == token.length()) {
+                    boolean isFirstToken = completeResponse.length() == token.length();
+                    if (isFirstToken) {
+                        log.info("[TIMING] Sending first SSE token to frontend: {}", java.time.Instant.now());
+                    }
 
-    log.info(
-            "[TIMING] Sending first SSE token to frontend: {}",
-            java.time.Instant.now()
-    );
-}
+                    synchronized (emitterLock) {
+                        if (emitterClosed.get()) {
+                            throw new StreamCancelledException();
+                        }
+                        try {
+                            emitter.send(SseEmitter.event().name("token").data(token));
+                        } catch (IOException | IllegalStateException exception) {
+                            emitterClosed.set(true);
+                            throw new StreamCancelledException(exception);
+                        }
+                    }
 
-emitter.send(
-        SseEmitter.event()
-                .name("token")
-                .data(token)
-);
-
-if (completeResponse.length() == token.length()) {
-
-    log.info(
-            "[TIMING] First SSE token sent successfully: {}",
-            java.time.Instant.now()
-    );
-}
-                    } catch (IOException exception) {
-                        throw new RuntimeException(exception);
+                    if (isFirstToken) {
+                        log.info("[TIMING] First SSE token sent successfully: {}", java.time.Instant.now());
                     }
                 });
 
-                // Save the completed AI response
-                Conversation updatedConversation =
-                        conversationRepository
-                                .findByIdAndUserId(conversationId, userId)
-                                .orElseThrow(() ->
-                                        new IllegalArgumentException(
-                                                "Conversation not found"));
-
-                Message aiMessage = new Message();
-                aiMessage.setConversation(updatedConversation);
-                aiMessage.setRole(Message.Role.ASSISTANT);
-                aiMessage.setContent(completeResponse.toString());
-
-                messageRepository.save(aiMessage);
-
-                updatedConversation.touch();
-                conversationRepository.save(updatedConversation);
-
-                // Notify frontend that generation is complete
-                emitter.send(
-                        SseEmitter.event()
-                                .name("done")
-                                .data(MessageResponse.from(aiMessage))
-                );
-
-                emitter.complete();
-
-            } catch (Exception exception) {
-
-                log.error("Streaming AI generation failed for conversation {}", conversationId, exception);
-
-                try {
-                    emitter.send(
-                            SseEmitter.event()
-                                    .name("error")
-                                    .data("AI generation failed. Please check Ollama availability and try again.")
-                    );
-                } catch (IOException ignored) {
-                    // Client may already have disconnected
+                if (emitterClosed.get()) {
+                    savePartialIfNeeded(conversationId, userId, completeResponse, timedOut.get(), saved);
+                    return;
                 }
 
-                emitter.completeWithError(exception);
+                String finalContent = completeResponse.toString();
+                if (finalContent.isBlank()) {
+                    log.warn("Ollama returned an empty response for conversation {} (model={})",
+                            conversationId, selectedModel);
+                    synchronized (emitterLock) {
+                        if (emitterClosed.compareAndSet(false, true)) {
+                            try {
+                                emitter.send(SseEmitter.event()
+                                        .name("error")
+                                        .data("The model returned an empty response. Please try again."));
+                            } catch (Exception ignored) {
+                                // Client disconnected
+                            }
+                            try {
+                                emitter.complete();
+                            } catch (Exception ignored) {
+                                // Already completed
+                            }
+                        }
+                    }
+                    return;
+                }
+
+                // Save the completed AI response
+                Message aiMessage = persistAssistantMessage(conversationId, userId, finalContent, saved);
+
+                // Notify frontend that generation is complete
+                synchronized (emitterLock) {
+                    if (emitterClosed.compareAndSet(false, true)) {
+                        try {
+                            emitter.send(
+                                    SseEmitter.event()
+                                            .name("done")
+                                            .data(MessageResponse.from(aiMessage))
+                            );
+                        } catch (Exception ignored) {
+                            // Message is already saved in PostgreSQL
+                        }
+                        try {
+                            emitter.complete();
+                        } catch (Exception ignored) {
+                            // Already completed
+                        }
+                    }
+                }
+
+            } catch (StreamCancelledException cancelled) {
+                log.info("Streaming cancelled for conversation {} (timedOut={}, charsSaved={})",
+                        conversationId, timedOut.get(), completeResponse.length());
+                savePartialIfNeeded(conversationId, userId, completeResponse, timedOut.get(), saved);
+            } catch (Exception exception) {
+                log.error("Streaming AI generation failed for conversation {}", conversationId, exception);
+                savePartialIfNeeded(conversationId, userId, completeResponse, timedOut.get(), saved);
+
+                synchronized (emitterLock) {
+                    if (emitterClosed.compareAndSet(false, true)) {
+                        try {
+                            emitter.send(
+                                    SseEmitter.event()
+                                            .name("error")
+                                            .data("AI generation failed. Please check Ollama availability and try again.")
+                            );
+                        } catch (Exception ignored) {
+                            // Client may already have disconnected
+                        }
+                        try {
+                            emitter.complete();
+                        } catch (Exception ignored) {
+                            // Already completed
+                        }
+                    }
+                }
+            } finally {
+                keepAliveFuture.cancel(false);
             }
 
         });
 
         return emitter;
+    }
+
+    private Message persistAssistantMessage(
+            Long conversationId,
+            Long userId,
+            String content,
+            AtomicBoolean saved) {
+        if (!saved.compareAndSet(false, true)) {
+            return null;
+        }
+        Conversation updatedConversation = conversationRepository
+                .findByIdAndUserId(conversationId, userId)
+                .orElseThrow(() -> new IllegalArgumentException("Conversation not found"));
+
+        Message aiMessage = new Message();
+        aiMessage.setConversation(updatedConversation);
+        aiMessage.setRole(Message.Role.ASSISTANT);
+        aiMessage.setContent(content);
+
+        Message persisted = messageRepository.save(aiMessage);
+        updatedConversation.touch();
+        conversationRepository.save(updatedConversation);
+        return persisted;
+    }
+
+    private void savePartialIfNeeded(
+            Long conversationId,
+            Long userId,
+            StringBuilder completeResponse,
+            boolean timedOut,
+            AtomicBoolean saved) {
+        String note = formatInterruptedResponse(completeResponse.toString(), timedOut);
+        if (note == null || saved.get()) {
+            return;
+        }
+        try {
+            persistAssistantMessage(conversationId, userId, note, saved);
+        } catch (Exception saveError) {
+            log.error("Could not persist partial response for conversation {}", conversationId, saveError);
+        }
+    }
+
+    static String formatInterruptedResponse(String partialContent, boolean timedOut) {
+        boolean hasText = partialContent != null && !partialContent.isBlank();
+        if (timedOut) {
+            return hasText ? partialContent + TIMEOUT_PARTIAL_SUFFIX : TIMEOUT_EMPTY_MESSAGE;
+        }
+        return hasText ? partialContent + STOPPED_PARTIAL_SUFFIX : null;
+    }
+
+    private static final class StreamCancelledException extends RuntimeException {
+        StreamCancelledException() {
+            super("SSE stream closed", null, false, false);
+        }
+
+        StreamCancelledException(Throwable cause) {
+            super("SSE stream closed", cause, false, false);
+        }
     }
 
 
